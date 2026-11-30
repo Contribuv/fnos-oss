@@ -1,6 +1,27 @@
 #!/bin/bash
-# Clean up runtime leftovers. Object data stays in the app data volume so an
-# accidental uninstall does not silently destroy user objects.
+# Clean up runtime leftovers. The wizard asks whether to keep the data volume;
+# only an explicit "delete" removes user data, so an accidental uninstall does
+# not silently destroy objects.
 set -u
+
+KEEP="${wizard_keep_data:-keep}"
+
+if [ "${KEEP}" = "delete" ]; then
+    if [ -n "${TRIM_PKGVAR:-}" ] && [ -d "${TRIM_PKGVAR}/data" ]; then
+        rm -rf -- "${TRIM_PKGVAR}/data"
+    fi
+    # "全新安装" keeps the previous volume as data.keep-*; deleting data also
+    # removes those copies so nothing is left behind.
+    if [ -n "${TRIM_PKGVAR:-}" ] && [ -d "${TRIM_PKGVAR}" ]; then
+        find "${TRIM_PKGVAR}" -mindepth 1 -maxdepth 1 -type d -name 'data.keep-*' \
+            -exec rm -rf -- {} + 2>/dev/null || true
+        echo "$(date '+%Y-%m-%d %H:%M:%S') - uninstall removed the data volume (user choice)" >> "${TRIM_PKGVAR}/app.log" 2>/dev/null || true
+    fi
+else
+    if [ -n "${TRIM_PKGVAR:-}" ]; then
+        echo "$(date '+%Y-%m-%d %H:%M:%S') - uninstall kept the data volume (user choice)" >> "${TRIM_PKGVAR}/app.log" 2>/dev/null || true
+    fi
+fi
+
 rm -f "${TRIM_APPDEST}/app.sock" "${TRIM_PKGVAR}/app.pid" 2>/dev/null || true
 exit 0

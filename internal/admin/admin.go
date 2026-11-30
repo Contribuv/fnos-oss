@@ -159,6 +159,15 @@ func (a *Admin) serveFile(w http.ResponseWriter, r *http.Request, name string) {
 			w.Header().Set("Content-Type", ct)
 		}
 	}
+	if strings.HasSuffix(name, ".html") {
+		// The console has no build step; index.html pins asset versions by hand.
+		// Rewriting them to the binary version makes upgrades bust the browser's
+		// one-hour cache automatically, without requiring a manual edit.
+		text := string(data)
+		text = bumpAssetVersion(text, "assets/app.js", version.Version)
+		text = bumpAssetVersion(text, "assets/app.css", version.Version)
+		data = []byte(text)
+	}
 	if strings.HasSuffix(name, ".html") || strings.HasSuffix(name, ".md") {
 		w.Header().Set("Cache-Control", "no-cache")
 	} else {
@@ -247,6 +256,19 @@ func (a *Admin) serveAPI(w http.ResponseWriter, r *http.Request, p string) {
 		}
 	case p == "/api/backup" && r.Method == http.MethodGet:
 		a.handleBackup(w, r)
+	case p == "/api/restore":
+		switch r.Method {
+		case http.MethodGet:
+			a.handleRestoreStatus(w, r)
+		case http.MethodPost:
+			a.handleRestoreUpload(w, r)
+		case http.MethodDelete:
+			a.handleRestoreDiscard(w, r)
+		default:
+			methodNotAllowed(w)
+		}
+	case p == "/api/restart" && r.Method == http.MethodPost:
+		a.handleRestart(w, r)
 	case p == "/api/shared-folders" && r.Method == http.MethodGet:
 		a.handleSharedFolders(w, r)
 	case p == "/api/settings":
@@ -1089,6 +1111,31 @@ func (a *Admin) endpoint(r *http.Request) string {
 		host = "127.0.0.1"
 	}
 	return fmt.Sprintf("http://%s:%d", host, a.Cfg.Port)
+}
+
+func bumpAssetVersion(html, asset, v string) string {
+	marker := asset + "?v="
+	i := strings.Index(html, marker)
+	if i < 0 {
+		return html
+	}
+	start := i + len(marker)
+	end := start
+	for end < len(html) {
+		c := html[end]
+		if c == '"' || c == '\'' || c == '>' || c == ' ' || c == '&' {
+			break
+		}
+		end++
+	}
+	old := html[start:end]
+	if old != "" {
+		// index.html carries a hand-maintained counter for edits made within
+		// the same app version; keep it so a UI fix is visible without waiting
+		// for the next release number.
+		old = "." + old
+	}
+	return html[:start] + v + old + html[end:]
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -87,6 +87,27 @@ func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) DataDir() string { return s.dataDir }
 
+// ValidateMetaDB checks that path looks like a metadata database produced by
+// this application. Restoring an arbitrary bbolt file (or another app's file)
+// would leave the server unable to list buckets, so the required top-level
+// buckets are verified before a restore is staged. The file is opened
+// read-only and is never modified.
+func ValidateMetaDB(path string) error {
+	db, err := bolt.Open(path, 0o600, &bolt.Options{ReadOnly: true, Timeout: 3 * time.Second})
+	if err != nil {
+		return fmt.Errorf("无法读取元数据库：%w", err)
+	}
+	defer db.Close()
+	return db.View(func(tx *bolt.Tx) error {
+		for _, name := range [][]byte{bktBuckets, bktObjects, bktKeys, bktMeta} {
+			if tx.Bucket(name) == nil {
+				return fmt.Errorf("元数据库缺少 %q 表，可能不是本应用的备份", name)
+			}
+		}
+		return nil
+	})
+}
+
 // WriteSnapshot streams a consistent copy of the metadata database. bbolt
 // copies from a read transaction, so a running server can keep writing while
 // the backup is produced; copying meta.db as a plain file could capture a page

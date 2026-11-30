@@ -21,7 +21,34 @@ if ! valid_port "${PORT}"; then
     exit 1
 fi
 
-mkdir -p "${TRIM_PKGETC}" "${TRIM_PKGVAR}/data" || {
+DATA="${TRIM_PKGVAR}/data"
+MODE="${wizard_data_mode:-keep}"
+case "${MODE}" in
+    keep|fresh) ;;
+    *)
+        echo "应用数据选项无效：${MODE}。请重新安装并选择“沿用已有数据”或“全新安装”。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+        log "invalid wizard_data_mode=${MODE}"
+        exit 1
+        ;;
+esac
+
+if [ -f "${DATA}/meta.db" ]; then
+    if [ "${MODE}" = "fresh" ]; then
+        # Keep the old volume intact instead of deleting it, so choosing the
+        # wrong option during reinstall is still reversible.
+        BACKUP="${TRIM_PKGVAR}/data.keep-$(date '+%Y%m%d-%H%M%S')-$$"
+        if ! mv "${DATA}" "${BACKUP}"; then
+            echo "无法备份现有数据目录 ${DATA}，请检查存储空间权限。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+            log "failed to move existing data to ${BACKUP}"
+            exit 1
+        fi
+        log "existing data preserved at ${BACKUP}"
+    else
+        log "existing data kept in ${DATA}"
+    fi
+fi
+
+mkdir -p "${TRIM_PKGETC}" "${DATA}" || {
     echo "无法创建应用目录，请检查存储空间权限。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
     exit 1
 }

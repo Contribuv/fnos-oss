@@ -22,12 +22,18 @@
     activity: [],
     revealedSecrets: new Set(),
     connectTab: "aws",
-    bannerDismissed: sessionStorage.getItem("fnos-oss-banner") === "1",
+    // Dismissal must survive new tabs and fnOS desktop sessions; sessionStorage
+    // made the warning reappear every time the console was reopened.
+    bannerDismissed: localStorage.getItem("fnos-oss-banner-dismissed") === "1",
+    restore: null,
     prefixFilter: "",
   };
 
   // ------------------------------------------------------------- utilities
   const apiUrl = (p) => new URL(String(p).replace(/^\/+/, ""), document.baseURI).toString();
+  // Feedback lives on the project page so the console never embeds a third-party
+  // comment widget (fnOS WebView blocks most iframes and comment sites need login).
+  const FEEDBACK_URL = "https://www.infowe.site/projects/11#comment-616";
 
   async function api(path, opts = {}) {
     const init = { ...opts, headers: { ...(opts.headers || {}) } };
@@ -124,6 +130,7 @@
     network: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="3" y="16" width="6" height="6" rx="1"/><rect x="15" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M6 16v-2h12v2"/>',
     terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/>',
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+    feedback: '<path d="M20 15a3 3 0 0 1-3 3H8l-5 3V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9Z"/><path d="M8 9h8M8 13h5"/>',
     server: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1 1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1-1"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.6 6.8-4.2M8.6 13.4l6.8 4.2"/>',
@@ -277,6 +284,7 @@
       ["network", "网络与安全", "shield"],
       ["settings", "设置", "settings"],
       ["docs", "开发文档", "book"],
+      ["feedback", "意见反馈", "feedback"],
     ];
     const item = ([r, label, ic]) =>
       r === "docs"
@@ -923,6 +931,65 @@ TLS             局域网 http，公网请使用 https 反代`,
     setCrumb();
   }
 
+  async function renderFeedback() {
+    page("");
+    const [ov, settingsData] = await Promise.all([api("/api/overview"), api("/api/settings")]);
+    state.overview = ov;
+    state.settings = settingsData.settings;
+    const info = [
+      `版本：${state.session ? state.session.version : ov.version || "?"}`,
+      `S3 端口：${ov.port || "?"}`,
+      `Region：${ov.region || "?"}`,
+      `Endpoint：${settingsData.settings.publicEndpoint || ov.endpoint || "?"}`,
+      `数据目录：${ov.dataDir || "?"}`,
+      `浏览器：${navigator.userAgent}`,
+    ].join("\n");
+    state.feedbackInfo = info;
+    page(`
+      <div class="page-head">
+        <div><h1>意见反馈</h1><p>功能建议、问题与使用体验，欢迎到项目页评论区留言。</p></div>
+        <div class="head-actions"><button class="btn btn-primary" data-act="open-feedback">${icon("external")}打开反馈区</button></div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h2>如何反馈</h2><span class="badge">新窗口打开</span></div>
+          <div class="card-body">
+            <p class="muted">点击“打开反馈区”会在浏览器中新开窗口，进入项目页面的评论区。应用内不嵌入第三方页面，避免登录态、跨域与嵌入限制影响使用。</p>
+            <div class="callout warn" style="margin-top:12px"><b>请勿公开敏感信息。</b>评论中不要粘贴 Access Key、Secret Key、访问令牌或公网地址。需要排查问题时，可复制下方环境信息，按需脱敏后再提供。</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>环境信息</h2><button class="btn btn-sm" data-act="copy-feedback-info">${icon("copy")}复制</button></div>
+          <div class="card-body">
+            <div class="code-block feedback-info"><pre>${esc(info)}</pre></div>
+            <div class="help feedback-hint">这些信息有助于定位版本、端口和网络配置问题；复制前请确认不包含不希望公开的地址。</div>
+          </div>
+        </div>
+      </div>`);
+    setCrumb();
+  }
+
+  function restoreStatus(info, dataDir) {
+    if (!info) return "";
+    if (info.pending) {
+      const p = info.pending;
+      const label = p.scope === "full" ? "完整备份" : "仅元数据";
+      return `<div class="callout warn" style="margin-top:12px">
+        <b>待应用的恢复包</b>
+        <p style="margin:4px 0">${esc(label)} · ${esc(p.source || "")}${p.size ? ` · ${fmtBytes(p.size)}` : ""}。重启应用后才会替换现有数据。</p>
+        <div class="b-actions">
+          ${info.restartAvailable ? `<button class="btn btn-sm btn-primary" data-act="restore-restart">立即重启并应用</button>` : `<span class="tiny dim" style="align-self:center">当前环境不支持自动重启，请手动重启应用。</span>`}
+          <button class="btn btn-sm btn-ghost" data-act="restore-cancel">取消恢复</button>
+        </div>
+        ${info.error ? `<div class="tiny" style="margin-top:6px">${esc(info.error)}</div>` : ""}
+      </div>`;
+    }
+    if (info.last) {
+      return `<div class="callout" style="margin-top:12px">上次恢复：${info.last.scope === "full" ? "完整备份" : "仅元数据"}，${fmtDate(info.last.applied)} 已应用。旧数据保留在 <code class="mono">${esc(dataDir || "")}/.restore/${esc(info.last.backup || "")}</code>。</div>`;
+    }
+    return "";
+  }
+
   function checkRow(title, text, done) {
     return `<div class="row"><span class="k">${icon(done ? "check" : "clock")}${esc(title)}</span><span class="v tiny dim" style="max-width:60%">${esc(text)}</span></div>`;
   }
@@ -930,8 +997,12 @@ TLS             局域网 http，公网请使用 https 反代`,
   // ------------------------------------------------------------- settings
   async function renderSettings() {
     page("");
-    const data = await api("/api/settings");
+    const [data, restoreData] = await Promise.all([
+      api("/api/settings"),
+      api("/api/restore").catch(() => null),
+    ]);
     state.settings = data.settings;
+    state.restore = restoreData;
     const network = data.network || {};
     const endpoint = state.settings.publicEndpoint || network.endpoint || "";
     page(`
@@ -996,6 +1067,20 @@ TLS             局域网 http，公网请使用 https 反代`,
               </div>
             </div>
             <div class="callout" style="margin-top:14px">备份在服务运行时流式生成，元数据来自一致性快照；对象较多时需要一段时间，期间读写不受影响。</div>
+            <div class="divider"></div>
+            <div class="strong" style="margin-bottom:6px">恢复备份</div>
+            <p class="muted tiny" style="margin-top:0">上传管理端下载的备份文件。恢复包会先校验结构与 <code class="mono">meta.db</code>，通过后暂存，重启应用时才替换数据。</p>
+            ${restoreStatus(state.restore, network.dataDir)}
+            <div class="restore-upload">
+              <div class="restore-pick" data-act="pick-restore-file" role="button" tabindex="0" aria-label="选择备份文件">
+                ${icon("upload")}
+                <span class="rp-text" id="restore-file-name">点击选择备份文件，或拖拽到此处</span>
+              </div>
+              <button class="btn btn-primary" data-act="restore-upload">${icon("archive")}上传并校验</button>
+            </div>
+            <div class="help feedback-hint"><code class="mono">.db</code> 只恢复元数据与索引；<code class="mono">.tar.gz</code> 同时恢复元数据和内部对象。</div>
+            <input type="file" id="restore-file" accept=".db,.tar.gz,.tgz,application/gzip,application/octet-stream" hidden>
+            <div class="callout" style="margin-top:12px"><b>恢复会覆盖现有数据。</b>应用会先把当前数据移动到数据目录下的 <code class="mono">.restore/backup-时间</code>，确认无误后可手动删除。绑定飞牛文件夹的桶不在备份中，需要单独恢复对应目录。</div>
           </div>
         </div>
         <div class="card">
@@ -1025,6 +1110,19 @@ TLS             局域网 http，公网请使用 https 反代`,
           </div>
         </div>
       </div>`);
+    setRestoreFile(state.restoreFile);
+    const fileInput = document.getElementById("restore-file");
+    fileInput?.addEventListener("change", (e) => setRestoreFile(e.target.files[0]));
+    const pick = document.querySelector(".restore-pick");
+    if (pick) {
+      pick.addEventListener("dragover", (e) => { e.preventDefault(); pick.classList.add("drag-over"); });
+      pick.addEventListener("dragleave", () => pick.classList.remove("drag-over"));
+      pick.addEventListener("drop", (e) => {
+        e.preventDefault();
+        pick.classList.remove("drag-over");
+        if (e.dataTransfer && e.dataTransfer.files.length) setRestoreFile(e.dataTransfer.files[0]);
+      });
+    }
     setCrumb();
   }
 
@@ -1614,6 +1712,79 @@ const url = await getSignedUrl(
     route();
   }
 
+  function setRestoreFile(file) {
+    state.restoreFile = file || null;
+    const label = document.getElementById("restore-file-name");
+    if (!label) return;
+    label.textContent = file ? file.name : "点击选择备份文件，或拖拽到此处";
+    const pick = label.closest(".restore-pick");
+    if (pick) pick.classList.toggle("has-file", !!file);
+  }
+
+  async function uploadRestore() {
+    const file = state.restoreFile;
+    if (!file) {
+      toast("请先选择要恢复的备份文件", "err");
+      return;
+    }
+    const metaOnly = /\.db$/i.test(file.name);
+    const scope = metaOnly ? "meta" : "full";
+    const ok = await confirmDialog({
+      title: metaOnly ? "恢复元数据？" : "恢复完整备份？",
+      text: metaOnly
+        ? "将替换存储桶、对象索引、访问密钥与设置。对象文件不会被修改，索引指向的对象缺失时下载会失败。"
+        : "将替换元数据与内部存储的全部对象。绑定飞牛文件夹的桶不受影响，需要单独恢复对应目录。",
+      confirmText: "上传并校验",
+    });
+    if (!ok) return;
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    toast("正在上传并校验恢复包…");
+    try {
+      const res = await api(`/api/restore?scope=${enc(scope)}`, { method: "POST", body: fd });
+      state.restore = { pending: res.pending, restartAvailable: res.restartAvailable };
+      setRestoreFile(null);
+      toast("恢复包校验通过，重启应用后生效", "ok");
+      await route();
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  async function restartApplication() {
+    const ok = await confirmDialog({
+      title: "重启并应用恢复？",
+      text: "服务会短暂中断，恢复在启动时完成，页面随后自动刷新。",
+      confirmText: "立即重启",
+      danger: false,
+    });
+    if (!ok) return;
+    try {
+      await api("/api/restart", { method: "POST" });
+      toast("服务正在重启，完成后页面会自动刷新…");
+      setTimeout(() => location.reload(), 5000);
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  async function cancelRestore() {
+    const ok = await confirmDialog({
+      title: "取消待应用的恢复包？",
+      text: "已上传的恢复文件会被删除，现有数据不受影响。",
+      confirmText: "取消恢复",
+    });
+    if (!ok) return;
+    try {
+      await api("/api/restore", { method: "DELETE" });
+      state.restore = null;
+      toast("已取消恢复", "ok");
+      await route();
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
   async function shareModal(bucket, key) {
     const mask = modal(`
       <div class="modal-head"><div><h3>分享链接</h3><p>生成带签名的临时链接，无需暴露密钥。</p></div></div>
@@ -1653,6 +1824,7 @@ const url = await getSignedUrl(
       else if (r === "connect") await renderConnect();
       else if (r === "network") await renderNetwork();
       else if (r === "settings") await renderSettings();
+      else if (r === "feedback") await renderFeedback();
       else { location.hash = "#/overview"; return; }
       setCrumb(seg[1] && r === "buckets" ? decodeURIComponent(seg[1]) : undefined);
       updateSidePort();
@@ -1698,7 +1870,7 @@ const url = await getSignedUrl(
         }
         case "help": helpModal(); break;
         case "copy": await copyText(el.dataset.copy || ""); break;
-        case "dismiss-banner": state.bannerDismissed = true; sessionStorage.setItem("fnos-oss-banner", "1"); await route(); break;
+        case "dismiss-banner": state.bannerDismissed = true; localStorage.setItem("fnos-oss-banner-dismissed", "1"); await route(); break;
         case "new-bucket": newBucketModal(); break;
         case "bucket-root": bucketRootModal(decodeURIComponent(el.dataset.bucket), el.dataset.root || ""); break;
         case "download-backup": {
@@ -1707,6 +1879,12 @@ const url = await getSignedUrl(
           window.location.href = apiUrl(`/api/backup?scope=${enc(scope)}`);
           break;
         }
+        case "pick-restore-file": document.getElementById("restore-file")?.click(); break;
+        case "restore-upload": await uploadRestore(); break;
+        case "restore-restart": await restartApplication(); break;
+        case "restore-cancel": await cancelRestore(); break;
+        case "open-feedback": window.open(FEEDBACK_URL, "_blank", "noopener,noreferrer"); break;
+        case "copy-feedback-info": await copyText(state.feedbackInfo || ""); break;
         case "pick-folder": await pickBucketFolder(); break;
         case "new-key": await newKeyModal(); break;
         case "edit-key-scope": {

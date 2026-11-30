@@ -22,6 +22,17 @@
       {
         "type": "tips",
         "helpText": "重要：该 TCP 端口不经过飞牛登录校验，默认只适合局域网使用。如需公网访问，请自行使用 Lucky、frp 或 Nginx 反向代理并启用 HTTPS；不要在路由器上直接映射该端口。"
+      },
+      {
+        "type": "radio",
+        "field": "wizard_data_mode",
+        "label": "应用数据",
+        "initValue": "keep",
+        "options": [
+          { "label": "沿用已有数据（推荐）", "value": "keep" },
+          { "label": "全新安装（清空现有数据）", "value": "fresh" }
+        ],
+        "helpText": "安装程序会检查应用数据卷中是否存在旧数据库。首次安装时两个选项结果相同。检测到旧数据时：“沿用”保留全部存储桶、对象与访问密钥；“全新安装”会先把旧数据整体备份为 data.keep-日期时间，再创建空数据库。"
       }
     ]
   }

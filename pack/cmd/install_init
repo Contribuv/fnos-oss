@@ -1,4 +1,19 @@
 #!/bin/bash
-# Nothing to prepare before installation.
+# Record whether the application data volume already holds a database. The
+# wizard cannot hide fields dynamically on fnOS, so install_callback repeats
+# this check and only acts when the user picked "全新安装".
 set -u
+
+DATA="${TRIM_PKGVAR}/data"
+STATE="empty"
+if [ -f "${DATA}/meta.db" ]; then
+    STATE="existing"
+fi
+
+if [ -n "${TRIM_PKGETC:-}" ]; then
+    mkdir -p "${TRIM_PKGETC}" 2>/dev/null || true
+    echo "${STATE}" > "${TRIM_PKGETC}/install-data-state" 2>/dev/null || true
+fi
+
+echo "existing application data: ${STATE}"
 exit 0

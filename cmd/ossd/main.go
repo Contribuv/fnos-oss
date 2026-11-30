@@ -17,6 +17,7 @@ import (
 
 	"fnososs/internal/admin"
 	"fnososs/internal/config"
+	"fnososs/internal/restore"
 	"fnososs/internal/s3"
 	"fnososs/internal/store"
 	"fnososs/internal/version"
@@ -40,6 +41,15 @@ func main() {
 	}
 	logger := newLogger(cfg.LogLevel)
 	slog.SetDefault(logger)
+
+	// A restore uploaded from the admin console is staged, then applied here
+	// before bbolt opens meta.db. Failures roll back to the previous data and
+	// let the service start normally.
+	if applied, err := restore.Apply(cfg.DataDir); err != nil {
+		logger.Error("apply staged restore", "error", err, "dataDir", cfg.DataDir)
+	} else if applied {
+		logger.Warn("applied staged restore from admin console", "dataDir", cfg.DataDir)
+	}
 
 	st, err := store.Open(cfg.DataDir)
 	if err != nil {
