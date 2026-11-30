@@ -1,6 +1,5 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Release](https://img.shields.io/github/v/release/Contribuv/fnos-oss?label=release&color=3b7bff)](https://github.com/Contribuv/fnos-oss/releases)
 [![Version](https://img.shields.io/badge/version-1.0.21-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.21)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
