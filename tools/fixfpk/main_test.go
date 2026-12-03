@@ -4,10 +4,22 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
 	"io"
+	"math/big"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 type entry struct {
@@ -93,8 +105,16 @@ func TestRewriteOuterModes(t *testing.T) {
 	})
 
 	var out bytes.Buffer
-	if err := rewriteOuter(bytes.NewReader(outer), &out); err != nil {
-		t.Fatalf("rewriteOuter: %v", err)
+	entries, err := readEntries(bytes.NewReader(outer))
+	if err != nil {
+		t.Fatalf("readEntries: %v", err)
+	}
+	entries, err = rewriteEntries(entries)
+	if err != nil {
+		t.Fatalf("rewriteEntries: %v", err)
+	}
+	if err := writeEntries(&out, entries); err != nil {
+		t.Fatalf("writeEntries: %v", err)
 	}
 
 	pkg := readTar(t, out.Bytes())
@@ -155,7 +175,7 @@ func TestFixFile(t *testing.T) {
 	if err := os.WriteFile(pkg, buildGz(t, pkgTar), 0o644); err != nil {
 		t.Fatalf("write package: %v", err)
 	}
-	if err := fixFile(pkg); err != nil {
+	if err := fixFile(pkg, nil); err != nil {
 		t.Fatalf("fixFile: %v", err)
 	}
 
@@ -216,4 +236,146 @@ func mustReadAll(t *testing.T, r io.Reader) []byte {
 		t.Fatalf("read all: %v", err)
 	}
 	return data
+}
+
+func TestSignPackage(t *testing.T) {
+	inner := buildTar(t, []entry{
+		{name: "fnososs", mode: 0o666, data: "binary"},
+		{name: "ui/config", mode: 0o666, data: "{}"},
+	})
+	pkgTar := buildTar(t, []entry{
+		{name: "cmd/main", mode: 0o666, data: "#!/bin/bash"},
+		{name: "manifest", mode: 0o666, data: "appname=fnos-oss"},
+		{name: "app.tgz", mode: 0o666, data: string(buildGz(t, inner))},
+	})
+
+	dir := t.TempDir()
+	pkg := filepath.Join(dir, "signed.fpk")
+	if err := os.WriteFile(pkg, buildGz(t, pkgTar), 0o644); err != nil {
+		t.Fatalf("write package: %v", err)
+	}
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "fnOS Development"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("create certificate: %v", err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPath := filepath.Join(dir, "developer.key")
+	certPath := filepath.Join(dir, "developer.crt")
+	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+		t.Fatalf("write key: %v", err)
+	}
+	if err := os.WriteFile(certPath, certPEM, 0o644); err != nil {
+		t.Fatalf("write cert: %v", err)
+	}
+
+	signer, err := loadSigner(keyPath, certPath)
+	if err != nil {
+		t.Fatalf("loadSigner: %v", err)
+	}
+	if err := fixFile(pkg, signer); err != nil {
+		t.Fatalf("fixFile: %v", err)
+	}
+
+	entries := readPackage(t, pkg)
+	byName := map[string]fpkEntry{}
+	for _, e := range entries {
+		byName[e.hdr.Name] = e
+	}
+	if got := byName["cmd/main"].hdr.Mode; got != execMode {
+		t.Errorf("cmd/main mode = %#o, want %#o", got, execMode)
+	}
+	if got := byName["app.tgz"].hdr.Mode; got != regularMode {
+		t.Errorf("app.tgz mode = %#o, want %#o", got, regularMode)
+	}
+	certEntry, ok := byName[certName]
+	if !ok {
+		t.Fatalf("missing %s", certName)
+	}
+	if !bytes.Equal(certEntry.data, certPEM) {
+		t.Errorf("%s does not contain the developer certificate", certName)
+	}
+
+	checksumsEntry, ok := byName[checksumsName]
+	if !ok {
+		t.Fatalf("missing %s", checksumsName)
+	}
+	var checksums checksumsFile
+	if err := json.Unmarshal(checksumsEntry.data, &checksums); err != nil {
+		t.Fatalf("parse checksums: %v", err)
+	}
+	if checksums.Version != 1 || checksums.Hash != "sha256" {
+		t.Errorf("checksums header = %d/%q", checksums.Version, checksums.Hash)
+	}
+	wantFiles := map[string]string{}
+	for name, e := range byName {
+		if e.hdr.Typeflag == tar.TypeDir || isMetaPath(name) {
+			continue
+		}
+		sum := sha256.Sum256(e.data)
+		wantFiles[name] = hex.EncodeToString(sum[:])
+	}
+	if len(checksums.Files) != len(wantFiles) {
+		t.Errorf("checksums cover %d files, want %d", len(checksums.Files), len(wantFiles))
+	}
+	for i, f := range checksums.Files {
+		if i > 0 && checksums.Files[i-1].Path >= f.Path {
+			t.Errorf("checksums are not sorted: %q before %q", checksums.Files[i-1].Path, f.Path)
+		}
+		if want, ok := wantFiles[f.Path]; !ok || want != f.SHA256 {
+			t.Errorf("checksum for %q = %q, want %q", f.Path, f.SHA256, want)
+		}
+	}
+
+	signatureEntry, ok := byName[signatureName]
+	if !ok {
+		t.Fatalf("missing %s", signatureName)
+	}
+	var sig packageSignature
+	if err := json.Unmarshal(signatureEntry.data, &sig); err != nil {
+		t.Fatalf("parse signature: %v", err)
+	}
+	fingerprint := sha256.Sum256(der)
+	if sig.Algorithm != "RSA-SHA256" || sig.CertificateSHA256 != hex.EncodeToString(fingerprint[:]) {
+		t.Errorf("signature metadata = %q/%q", sig.Algorithm, sig.CertificateSHA256)
+	}
+	rawSig, err := base64.StdEncoding.DecodeString(sig.Signature)
+	if err != nil {
+		t.Fatalf("decode signature: %v", err)
+	}
+	message := signPrefix + sig.CertificateSHA256 + "\n" + string(checksumsEntry.data)
+	digest := sha256.Sum256([]byte(message))
+	if err := rsa.VerifyPKCS1v15(&key.PublicKey, crypto.SHA256, digest[:], rawSig); err != nil {
+		t.Errorf("signature does not verify: %v", err)
+	}
+}
+
+func readPackage(t *testing.T, name string) []fpkEntry {
+	t.Helper()
+	f, err := os.Open(name)
+	if err != nil {
+		t.Fatalf("open package: %v", err)
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	defer zr.Close()
+	entries, err := readEntries(zr)
+	if err != nil {
+		t.Fatalf("read entries: %v", err)
+	}
+	return entries
 }

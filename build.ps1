@@ -8,7 +8,9 @@ param(
     [string]$Fnpack = "",
     [string]$Version = "",
     [string[]]$Arch = @("amd64", "arm64"),
-    [switch]$SkipFpk
+    [switch]$SkipFpk,
+    [string]$Key = "",
+    [string]$Cert = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -35,6 +37,23 @@ if (-not $SkipFpk -and -not $Fnpack) {
 
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+# Signing material. fnpack stores the imported developer certificate under
+# %APPDATA%; use it unless the caller points at another pair. Windows has no
+# POSIX modes, so the package is built unsigned and signed again after fixfpk
+# rewrites app.tgz (otherwise its checksum no longer matches the signature).
+$signKey = $Key
+$signCert = $Cert
+if (-not $SkipFpk) {
+    $store = Join-Path $env:APPDATA "fnpack/certificates"
+    if (-not $signKey) { $signKey = Join-Path $store "developer.key" }
+    if (-not $signCert) { $signCert = Join-Path $store "developer.crt" }
+    if (-not (Test-Path $signKey) -or -not (Test-Path $signCert)) {
+        Write-Host "==> 未找到开发者证书，将生成未签名包（不可提交上架）"
+        $signKey = ""
+        $signCert = ""
+    }
+}
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 # Strict decoder: a non-UTF-8 manifest must fail loudly instead of being
@@ -100,7 +119,7 @@ try {
         Write-Host "==> 打包 $archName"
         Push-Location $dist
         try {
-            & $Fnpack build --directory $stage
+            & $Fnpack build --nosign --directory $stage
             if ($LASTEXITCODE -ne 0) { throw "fnpack build 失败：$archName" }
         } finally {
             Pop-Location
@@ -111,9 +130,15 @@ try {
         Move-Item -Force $out $final
 
         # Windows has no POSIX mode bits, so fnpack packages everything as 0666.
-        # Restore executable bits for cmd/* and the server binary.
-        Write-Host "==> 修正包内文件权限"
-        & $fixer $final
+        # Restore executable bits for cmd/* and the server binary, then re-sign
+        # with the developer certificate.
+        if ($signKey) {
+            Write-Host "==> 修正包内文件权限并签名"
+            & $fixer -key $signKey -cert $signCert $final
+        } else {
+            Write-Host "==> 修正包内文件权限"
+            & $fixer $final
+        }
         if ($LASTEXITCODE -ne 0) { throw "修正 fpk 权限失败：$archName" }
 
         Write-Host "==> $final"

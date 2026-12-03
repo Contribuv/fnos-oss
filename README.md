@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.21-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.21)
+[![Version](https://img.shields.io/badge/version-1.0.22-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.22)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -46,13 +46,16 @@
 依赖：
 
 - Go 1.25+（bbolt v1.5.0 的最低要求）
-- [fnpack](https://developer.fnnas.com/docs/cli/fnpack/) 1.2.x
+- [fnpack](https://developer.fnnas.com/docs/cli/fnpack/) 1.3.x（带 `cert` 命令的版本；提交上架必须用它签名）
 - PowerShell 5.1+（Windows）或 bash（Linux/macOS）
 
 Windows：
 
 ```powershell
+# 已用 fnpack cert import 导入证书时自动签名，无需额外参数
 .\build.ps1 -Fnpack C:\path\to\fnpack.exe
+# 或显式指定签名材料
+.\build.ps1 -Fnpack C:\path\to\fnpack.exe -Key D:\fnos-signing\developer.key -Cert D:\fnos-signing\developer.crt
 # 只构建 x86：.\build.ps1 -Fnpack ... -Arch amd64
 # 只编译不打包：.\build.ps1 -SkipFpk
 ```
@@ -62,16 +65,21 @@ Linux / macOS：
 ```bash
 FNPACK=/usr/local/bin/fnpack ./build.sh
 # 只构建 x86：ARCHS="amd64:x86" ./build.sh
+# 签名（提交上架）：SIGN_KEY=./developer.key SIGN_CERT=./developer.crt ./build.sh
 ```
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.21_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.21_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.22_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.22_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
 Windows 没有 POSIX 权限位，`fnpack` 会把包内文件打成 `0666`。两个构建脚本都会在打包后自动运行 `tools/fixfpk`，把 `cmd/*` 与 `app/fnososs` 修正为 `0755`、其余文件修正为 `0644`，因此在 Windows 上构建的包也可以直接安装，无需回到 Linux 重新打包。
+
+修正权限会重写包内的 `app.tgz`，使 `fnpack` 事先写好的 `META-INF/checksums.json` 与签名失效。因此 Windows 构建流程是“先用 `fnpack build --nosign` 打包 → `fixfpk` 修正权限并重新签名”：`fixfpk` 会按 `fnpack` 的格式重建 `META-INF/checksums.json`、`META-INF/signature.json` 和 `META-INF/developer.crt`。没有证书时只修正权限，输出的包仅用于本地调试，不能提交上架。签名格式（`FNPACK-SIGNATURE-V1\n<证书 SHA-256 指纹>\n<checksums.json>`，RSA-SHA256）由 `tools/fixfpk` 的单元测试覆盖。
+
+> 已知问题：fnpack 1.3.3 的 Windows 版本在打包末尾对只读句柄调用 `fsync`，会报 `Compress ... file error : sync ... Access is denied`。可改用 Linux/macOS 打包，或使用已跳过该 `fsync` 的本地副本（`tools/fnpack.exe`，已被 `.gitignore` 忽略）。
 
 ## 安装
 
@@ -203,6 +211,13 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 ```
 
 ## 更新日志
+
+### v1.0.22 · 2026-12-03
+
+- 应用包改用开发者证书签名，安装与升级时可通过 fnOS 签名校验，可提交应用中心上架
+- 构建工具升级至 fnpack 1.3.x，支持 `fnpack cert` 证书管理
+- Windows 打包流程改为“无签名打包 → 修正文件权限 → 重新签名”，修复 `fixfpk` 改写 `app.tgz` 导致签名失效的问题
+- 新增签名自动化测试，校验 `checksums.json` 与 RSA 签名格式
 
 ### v1.0.21 · 2026-11-30
 
