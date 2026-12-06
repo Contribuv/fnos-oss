@@ -36,6 +36,13 @@
   --rail-shadow: 0 24px 70px rgba(15, 23, 42, .18);
   --shadow-sm: 0 1px 2px rgba(20, 32, 54, .05);
   --shadow: 0 1px 2px rgba(20, 32, 54, .04), 0 12px 28px -20px rgba(20, 32, 54, .25);
+  /* Code blocks follow the page theme; they used to stay dark in light mode. */
+  --code-bg: #f6f8fc;
+  --code-text: #243044;
+  --code-border: #e1e7f0;
+  --code-copy-bg: rgba(15, 23, 42, .06);
+  --code-copy-text: #5c687a;
+  --code-copy-hover: rgba(15, 23, 42, .12);
   --radius: 12px;
   --radius-sm: 8px;
   --sidebar-w: 226px;
@@ -73,6 +80,12 @@
   --rail-shadow: 0 24px 70px rgba(0, 0, 0, .45);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 16px 32px -24px rgba(0, 0, 0, .7);
+  --code-bg: #12161e;
+  --code-text: #dbe3ef;
+  --code-border: #222b38;
+  --code-copy-bg: rgba(255, 255, 255, .08);
+  --code-copy-text: #c7d1df;
+  --code-copy-hover: rgba(255, 255, 255, .14);
 }
 
 * { box-sizing: border-box; }
@@ -224,7 +237,10 @@ body.nav-lock { overflow: hidden; }
 .switch.on::after { transform: translateX(16px); }
 
 /* ---------------------------------------------------------------- cards + stats */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
+/* overflow:hidden keeps full-bleed children (.filter-bar, table header and
+   hovered rows) inside the rounded corner instead of painting square blocks
+   over it. */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; overflow: hidden; }
 .card-pad { padding: 18px; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--border); min-width: 0; }
 .card-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
@@ -340,21 +356,74 @@ body.nav-lock { overflow: hidden; }
 .progress > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), #6f97ff); }
 .legend { display: flex; justify-content: space-between; color: var(--text-3); font-size: 11.5px; margin-top: 8px; }
 .copy-field {
-  display: flex; align-items: center; gap: 8px; background: var(--surface-2);
-  border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px 7px 11px;
-  min-width: 0; max-width: 100%; overflow: hidden;
+  display: flex; align-items: flex-start; gap: 8px; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px 10px 10px 12px;
+  min-width: 0; max-width: 100%;
 }
-.copy-field code { font-family: var(--mono); font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0; }
-.code-block { position: relative; background: #12161e; color: #dbe3ef; border-radius: 10px; padding: 14px 16px; overflow: auto; border: 1px solid #222b38; }
+.copy-field code {
+  font-family: var(--mono); font-size: 12px; display: block; flex: 1 1 auto; min-width: 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; line-height: 1.65;
+}
+.copy-field .btn { flex: none; }
+.copy-actions { display: flex; justify-content: flex-end; margin-top: 2px; }
+.copy-actions + .help { margin-top: 8px; }
+.code-block { position: relative; background: var(--code-bg); color: var(--code-text); border-radius: 10px; padding: 14px 16px; overflow: auto; border: 1px solid var(--code-border); }
 .code-block pre { margin: 0; font-family: var(--mono); font-size: 12px; line-height: 1.7; white-space: pre; }
 /* Feedback info contains a long user-agent string; wrap it on small screens
    instead of forcing horizontal scrolling inside the code block. */
 .code-block.feedback-info pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .feedback-hint { margin-top: 12px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
-.code-block .btn-copy { position: absolute; right: 8px; top: 8px; background: rgba(255,255,255,.08); color: #c7d1df; border-color: transparent; box-shadow: none; opacity: .8; }
+.code-block .btn-copy { position: absolute; right: 8px; top: 8px; background: var(--code-copy-bg); color: var(--code-copy-text); border-color: transparent; box-shadow: none; opacity: .8; }
 .tabs { display: flex; gap: 2px; padding: 3px; background: var(--surface-3); border-radius: 9px; width: fit-content; max-width: 100%; overflow: auto; }
 .tab { border: 0; background: none; padding: 6px 12px; border-radius: 7px; color: var(--text-2); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .tab.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); font-weight: 550; }
+
+/* Segmented control used instead of a native <select>: the OS/browser popup
+   ignores the page theme and the native arrow looked out of place. */
+.field .field-label { font-size: 12.5px; font-weight: 550; }
+.segmented {
+  display: inline-flex; gap: 2px; padding: 3px; width: fit-content; max-width: 100%;
+  background: var(--surface-3); border: 1px solid var(--border); border-radius: 9px;
+}
+.seg-btn {
+  border: 0; background: none; padding: 7px 14px; border-radius: 7px; cursor: pointer;
+  color: var(--text-2); font-size: 12.5px; white-space: nowrap;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.seg-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); font-weight: 550; }
+
+/* Read-only address derived from the proxy certificate + port. */
+.auto-address {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 36px;
+  padding: 7px 11px; border: 1px dashed var(--border-strong); border-radius: 8px;
+  background: var(--surface-2);
+}
+.auto-address .mono { min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; }
+.auto-address .badge { margin-left: auto; }
+
+/* Certificate picker: radio cards keep long SAN lists readable and avoid the
+   clipped native select popup inside cards with overflow:hidden. */
+.cert-list { display: grid; gap: 8px; }
+.cert-option {
+  display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 11px 13px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+  color: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.cert-option.selected { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 1px var(--primary); }
+.cert-option.disabled { opacity: .55; cursor: not-allowed; }
+.cert-radio {
+  width: 16px; height: 16px; margin-top: 2px; flex: none; border-radius: 50%;
+  border: 2px solid var(--border-strong); background: var(--surface);
+  transition: border-color .15s ease, border-width .15s ease;
+}
+.cert-option.selected .cert-radio { border-color: var(--primary); border-width: 5px; }
+.cert-main { display: grid; gap: 3px; min-width: 0; }
+.cert-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.cert-title b { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.cert-meta { color: var(--text-3); font-size: 11.5px; overflow-wrap: anywhere; }
+.cert-error { color: var(--danger); font-size: 11.5px; overflow-wrap: anywhere; }
+
 .callout { border-left: 3px solid var(--primary); background: var(--surface-2); border-radius: 0 8px 8px 0; padding: 10px 13px; color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
 .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
 .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
@@ -374,6 +443,8 @@ body.nav-lock { overflow: hidden; }
 .hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
 .breadcrumb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-bottom: 12px; }
 .breadcrumb button { border: 0; background: none; color: var(--text-2); cursor: pointer; padding: 0; font-size: 12px; }
+.crumb-back { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); text-decoration: none; font-size: 12px; margin-right: 2px; }
+.crumb-back svg { width: 13px; height: 13px; opacity: .75; }
 .breadcrumb .sep { opacity: .5; }
 .breadcrumb .current { color: var(--text); font-weight: 550; }
 .filter-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
@@ -431,11 +502,45 @@ body.nav-lock { overflow: hidden; }
 .modal-head p { margin: 4px 0 0; color: var(--text-2); font-size: 12.5px; }
 .modal-body { padding: 16px 20px; min-width: 0; display: grid; gap: 16px; align-content: start; }
 .modal-foot { padding: 13px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; background: var(--surface-2); border-radius: 0 0 14px 14px; }
+.modal-head + .modal-foot { margin-top: 15px; }
 .help-body section + section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
 .help-body h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 650; color: var(--text); }
 .help-body p { margin: 0 0 8px; color: var(--text-2); font-size: 12.5px; line-height: 1.75; }
 .help-body p:last-child { margin-bottom: 0; }
 .help-body .kv { margin-top: 8px; }
+
+/* Media preview: images, video and PDF open in a lightbox instead of a
+   download. Only object types whitelisted by the server get here. */
+.table .name-cell.file-link {
+  border: 0; background: none; padding: 0; margin: 0; width: 100%;
+  font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 8px;
+}
+.modal.preview { width: min(1080px, 100%); max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; }
+.modal.preview .modal-head { padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
+.preview-title { min-width: 0; }
+.preview-title h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-stage {
+  flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center;
+  padding: 16px; background: rgba(10, 15, 24, .92);
+}
+.preview-stage img, .preview-stage video {
+  max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: 8px; background: #000;
+}
+.preview-stage iframe { width: 100%; height: 68vh; border: 0; border-radius: 8px; background: #fff; }
+.preview-foot { align-items: center; flex-wrap: wrap; }
+.modal.preview.heic { width: min(560px, 100%); }
+.preview-fail { text-align: center; color: var(--text-2); display: grid; gap: 8px; justify-items: center; padding: 24px; }
+.preview-fail b { color: var(--text); }
+.preview-fail p { margin: 0; font-size: 12.5px; }
+@media (hover: hover) {
+  .table .name-cell.file-link:hover .txt b { color: var(--primary); text-decoration: underline; }
+}
+@media (max-width: 620px) {
+  .modal.preview { width: 100%; max-width: 100%; height: 100%; max-height: 100vh; border: 0; border-radius: 0; }
+  .preview-stage { padding: 10px; }
+  .preview-stage img, .preview-stage video { max-height: 72vh; }
+  .preview-stage iframe { height: 72vh; }
+}
 
 /* Full documentation modal: scrollable content with a sticky outline. */
 .modal.docs { width: min(920px, 100%); max-height: min(88vh, 840px); display: flex; flex-direction: column; overflow: hidden; }
@@ -458,6 +563,7 @@ body.nav-lock { overflow: hidden; }
 }
 .docs-download svg { width: 15px; height: 15px; flex: none; }
 .docs-main { padding: 18px 22px 28px; min-width: 0; }
+.docs-main.docs-embedded { padding: 0; }
 .docs-main section { scroll-margin-top: 12px; }
 .docs-main h4 { font-size: 14.5px; }
 .docs-main h5 { margin: 16px 0 6px; font-size: 12.5px; font-weight: 650; color: var(--text); }
@@ -482,6 +588,70 @@ body.nav-lock { overflow: hidden; }
 }
 .docs-main code.mono { font-size: 11.5px; background: var(--surface-3); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
 .help-body code, .field .help code { overflow-wrap: anywhere; }
+
+/* Beginner guide page: sticky outline on the left, numbered cards on the right. */
+.guide-layout { display: grid; grid-template-columns: 206px minmax(0, 1fr); gap: 18px; align-items: start; }
+.guide-toc {
+  position: sticky; top: calc(var(--topbar-h) + 18px);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
+  max-height: calc(100vh - var(--topbar-h) - 36px); overflow: auto;
+}
+.guide-toc-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 14px; cursor: pointer; list-style: none;
+  font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3);
+}
+.guide-toc-summary::-webkit-details-marker { display: none; }
+.guide-toc-caret { display: none; width: 14px; height: 14px; flex: none; }
+.guide-toc-caret svg { width: 14px; height: 14px; display: block; }
+.guide-toc-list { display: flex; flex-direction: column; gap: 2px; padding: 0 10px 10px; }
+.guide-toc button {
+  display: flex; align-items: baseline; gap: 8px;
+  border: 0; background: none; text-align: left; cursor: pointer; color: var(--text-2);
+  font-size: 12.5px; padding: 7px 9px; border-radius: 8px; line-height: 1.35;
+  transition: background .15s ease, color .15s ease;
+}
+.guide-toc button span { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); flex: none; }
+.guide-toc button.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.guide-toc button.active span { color: var(--primary); }
+.guide-main { display: grid; gap: 16px; min-width: 0; }
+.guide-card { scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.guide-num {
+  display: inline-grid; place-items: center; min-width: 26px; height: 22px; margin-right: 8px;
+  padding: 0 6px; border-radius: 6px; background: var(--primary-soft); color: var(--primary);
+  font-family: var(--mono); font-size: 11.5px; font-weight: 650; vertical-align: 2px;
+}
+.guide-card .card-body { font-size: 13px; line-height: 1.8; color: var(--text-2); }
+.guide-card .card-body > p { margin: 8px 0 0; }
+.guide-card .card-body > p:first-child { margin-top: 0; }
+.guide-sub { margin: 18px 0 8px; font-size: 13.5px; font-weight: 650; color: var(--text); }
+.guide-card .docs-list, .guide-card .docs-steps { font-size: 12.8px; margin-top: 8px; }
+.guide-card .docs-steps { gap: 9px; }
+.guide-card .code-block { margin: 10px 0 4px; }
+.guide-card .code-block pre { font-size: 12px; }
+.guide-card .kv { margin-top: 10px; }
+.guide-card .docs-faq p { font-size: 12.8px; }
+.guide-card .table-wrap { margin-top: 10px; }
+.guide-card .table th { white-space: nowrap; }
+.guide-card .table td { vertical-align: top; }
+.guide-card .docs-note { margin-top: 12px !important; }
+.guide-main > section { scroll-margin-top: calc(var(--topbar-h) + 14px); }
+
+/* Lifecycle events for the built-in HTTPS entry on the proxy page. */
+.proxy-events { display: flex; flex-direction: column; }
+.proxy-event { display: flex; gap: 10px; padding: 11px 0; border-bottom: 1px dashed var(--border); }
+.proxy-event:first-child { padding-top: 2px; }
+.proxy-event:last-child { border-bottom: 0; padding-bottom: 2px; }
+.proxy-event-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; flex: none; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 14%, transparent); }
+.proxy-event-dot.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 14%, transparent); }
+.proxy-event-dot.err { background: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent); }
+.proxy-event-main { flex: 1; min-width: 0; }
+.proxy-event-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.proxy-event-title b { font-weight: 600; }
+.proxy-event-detail { margin-top: 4px; color: var(--text-3); font-size: 11.5px; overflow-wrap: anywhere; }
+.proxy-host { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-tools { display: flex; align-items: center; gap: 8px; }
 .toast-root { position: fixed; right: 22px; bottom: 22px; display: grid; gap: 8px; z-index: 70; }
 .toast {
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
@@ -615,8 +785,22 @@ body.nav-lock { overflow: hidden; }
   .docs-main { padding: 16px; }
   .docs-main .kv .row { flex-direction: column; align-items: flex-start; gap: 4px; }
   .docs-main .kv .v { justify-content: flex-start; text-align: left; }
+  .guide-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .guide-toc { position: static; max-height: none; overflow: visible; }
+  .guide-toc-summary {
+    padding: 12px; font-size: 12.5px; letter-spacing: 0; text-transform: none;
+    color: var(--text); font-weight: 600;
+  }
+  .guide-toc-caret { display: inline-flex; align-items: center; color: var(--text-3); transition: transform .15s ease; }
+  .guide-toc[open] .guide-toc-caret { transform: rotate(90deg); }
+  .guide-toc-list { display: grid; gap: 4px; padding: 0 10px 10px; }
+  .guide-toc button { white-space: normal; background: var(--surface-3); padding: 9px 10px; line-height: 1.4; }
+  .guide-toc button span { display: inline; }
   .toast-root { left: 14px; right: 14px; bottom: 14px; }
   .toast { max-width: none; }
+  .segmented { width: 100%; }
+  .seg-btn { flex: 1; padding: 7px 8px; }
+  .auto-address .badge { margin-left: 0; }
 }
 
 /* ---------------------------------------------------------------- hover vs touch
@@ -635,13 +819,18 @@ body.nav-lock { overflow: hidden; }
   .btn-link:hover { background: none; border: 0; text-decoration: underline; }
   .table tbody tr:hover { background: var(--surface-2); }
   .table .actions .btn:hover { color: var(--text); }
-  .code-block .btn-copy:hover { background: rgba(255,255,255,.14); color: #fff; }
+  .code-block .btn-copy:hover { background: var(--code-copy-hover); color: var(--code-text); }
   .tab:hover { color: var(--text); }
   .icon-btn:hover { background: var(--surface-3); color: var(--text); border-color: var(--border); }
   .breadcrumb button:hover { color: var(--primary); }
   .docs-toc button:hover { background: var(--surface-3); color: var(--text); }
+  .guide-toc button:hover { background: var(--surface-3); color: var(--text); }
   .docs-download:hover { color: var(--primary-strong); text-decoration: none; }
   .docs-download:hover span { text-decoration: underline; }
+  .seg-btn:hover { color: var(--text); }
+  .cert-option:hover { border-color: var(--border-strong); background: var(--surface); }
+  .cert-option.selected:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .cert-option.disabled:hover { border-color: var(--border); background: var(--surface-2); }
 }
 
 /* Touch: no sticky hover, give an immediate press response instead. */
@@ -657,7 +846,7 @@ body.nav-lock { overflow: hidden; }
   .btn-link:active { background: none; border: 0; }
   .table tbody tr:active { background: var(--surface-2); }
   .table .actions .btn:active { color: var(--text); }
-  .code-block .btn-copy:active { background: rgba(255,255,255,.14); color: #fff; }
+  .code-block .btn-copy:active { background: var(--code-copy-hover); color: var(--code-text); }
   .tab:active { color: var(--text); }
   .icon-btn:active { background: var(--surface-3); color: var(--text); border-color: var(--border); }
   .breadcrumb button:active { color: var(--primary); }

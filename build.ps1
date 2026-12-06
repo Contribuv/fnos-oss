@@ -38,6 +38,15 @@ if (-not $SkipFpk -and -not $Fnpack) {
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
+# fnpack 1.3.x can skip its own signing step; older releases (1.2.x) have no
+# signature support at all. Either way fixfpk regenerates META-INF afterwards,
+# so only pass --nosign when the local fnpack understands it.
+$noSignArg = @()
+if (-not $SkipFpk) {
+    $help = (& $Fnpack build --help 2>&1 | Out-String)
+    if ($help -match '--nosign') { $noSignArg = @("--nosign") }
+}
+
 # Signing material. fnpack stores the imported developer certificate under
 # %APPDATA%; use it unless the caller points at another pair. Windows has no
 # POSIX modes, so the package is built unsigned and signed again after fixfpk
@@ -119,7 +128,7 @@ try {
         Write-Host "==> 打包 $archName"
         Push-Location $dist
         try {
-            & $Fnpack build --nosign --directory $stage
+            & $Fnpack build @noSignArg --directory $stage
             if ($LASTEXITCODE -ne 0) { throw "fnpack build 失败：$archName" }
         } finally {
             Pop-Location

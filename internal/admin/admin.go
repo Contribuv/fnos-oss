@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"fnososs/internal/config"
+	"fnososs/internal/fnos"
 	"fnososs/internal/s3"
 	"fnososs/internal/store"
 	"fnososs/internal/trimapi"
@@ -73,20 +74,82 @@ func (a *Activity) CountLast(d time.Duration) int {
 	return n
 }
 
+// ProxyEvent is one lifecycle event of the built-in HTTPS entry point. Unlike
+// an access log it never contains individual requests: the proxy page only
+// answers "did it start, which certificate is loaded, and did it fail?".
+type ProxyEvent struct {
+	Time    time.Time `json:"time"`
+	Level   string    `json:"level"`
+	Message string    `json:"message"`
+	Detail  string    `json:"detail,omitempty"`
+}
+
+// ProxyLog keeps the newest lifecycle events in memory. It is deliberately
+// small: a restart clears it, which matches how the entry point itself works.
+type ProxyLog struct {
+	mu      sync.Mutex
+	entries []ProxyEvent
+	max     int
+}
+
+func NewProxyLog(max int) *ProxyLog {
+	if max <= 0 {
+		max = 100
+	}
+	return &ProxyLog{max: max}
+}
+
+func (p *ProxyLog) Add(level, message, detail string) {
+	if p == nil {
+		return
+	}
+	if level != "ok" && level != "warn" && level != "err" {
+		level = "ok"
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.entries = append(p.entries, ProxyEvent{
+		Time: time.Now(), Level: level, Message: message, Detail: detail,
+	})
+	if len(p.entries) > p.max {
+		p.entries = p.entries[len(p.entries)-p.max:]
+	}
+}
+
+func (p *ProxyLog) List(limit int) []ProxyEvent {
+	if p == nil {
+		return []ProxyEvent{}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if limit <= 0 || limit > len(p.entries) {
+		limit = len(p.entries)
+	}
+	out := make([]ProxyEvent, 0, limit)
+	for i := len(p.entries) - 1; i >= 0 && len(out) < limit; i-- {
+		out = append(out, p.entries[i])
+	}
+	return out
+}
+
 type Admin struct {
 	Store    *store.Store
 	Cfg      config.Config
 	Started  time.Time
 	Activity *Activity
+	ProxyLog *ProxyLog
 	assets   fs.FS
 }
 
-func New(st *store.Store, cfg config.Config, started time.Time, act *Activity) *Admin {
+func New(st *store.Store, cfg config.Config, started time.Time, act *Activity, proxyLog *ProxyLog) *Admin {
 	sub, err := fs.Sub(webui.Assets, "assets")
 	if err != nil {
 		panic(err)
 	}
-	return &Admin{Store: st, Cfg: cfg, Started: started, Activity: act, assets: sub}
+	if proxyLog == nil {
+		proxyLog = NewProxyLog(100)
+	}
+	return &Admin{Store: st, Cfg: cfg, Started: started, Activity: act, ProxyLog: proxyLog, assets: sub}
 }
 
 func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -236,6 +299,9 @@ func (a *Admin) serveAPI(w http.ResponseWriter, r *http.Request, p string) {
 	case p == "/api/activity" && r.Method == http.MethodGet:
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		writeJSON(w, http.StatusOK, map[string]any{"items": a.Activity.List(limit)})
+	case p == "/api/proxy-events" && r.Method == http.MethodGet:
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		writeJSON(w, http.StatusOK, map[string]any{"items": a.ProxyLog.List(limit)})
 	case p == "/api/buckets":
 		switch r.Method {
 		case http.MethodGet:
@@ -271,6 +337,8 @@ func (a *Admin) serveAPI(w http.ResponseWriter, r *http.Request, p string) {
 		a.handleRestart(w, r)
 	case p == "/api/shared-folders" && r.Method == http.MethodGet:
 		a.handleSharedFolders(w, r)
+	case p == "/api/certificates" && r.Method == http.MethodGet:
+		a.handleCertificates(w, r)
 	case p == "/api/settings":
 		switch r.Method {
 		case http.MethodGet:
@@ -688,14 +756,55 @@ func (a *Admin) handleGetObject(w http.ResponseWriter, r *http.Request, bucket s
 		writeJSON(w, http.StatusOK, map[string]any{"object": o})
 		return
 	}
+	ct := normalizeContentType(o.ContentType)
 	w.Header().Set("Content-Type", o.ContentType)
 	w.Header().Set("ETag", `"`+o.ETag+`"`)
-	if r.URL.Query().Get("download") == "1" {
-		// FormatMediaType escapes non-ASCII names as filename*=utf-8''…, which
-		// keeps Chinese object names from turning into mojibake.
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(o.Key)}))
+	// The admin console shares an origin with this API, so only types that the
+	// browser renders without executing markup are shown inline. Anything else
+	// (HTML, XML, unknown binaries) is forced to download even when the URL is
+	// opened directly.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Keep previews from going stale after an object is overwritten, while the
+	// ETag still turns repeated Range requests into cheap 304s.
+	w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
+
+	disposition := "attachment"
+	if r.URL.Query().Get("download") != "1" && previewableType(ct) {
+		disposition = "inline"
+	}
+	// FormatMediaType escapes non-ASCII names as filename*=utf-8''…, which
+	// keeps Chinese object names from turning into mojibake.
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": path.Base(o.Key)}))
+	if ct == "image/svg+xml" {
+		// An SVG opened as a document can run script; sandboxing the document
+		// removes that path while leaving <img> rendering unaffected.
+		w.Header().Set("Content-Security-Policy", "sandbox")
 	}
 	http.ServeContent(w, r, o.Key, o.ModTime, f)
+}
+
+// previewableTypes lists the content types the admin console can safely show
+// inline: images, video and PDF. Keep this in sync with previewKind() in app.js.
+var previewableTypes = map[string]bool{
+	"image/png":       true,
+	"image/jpeg":      true,
+	"image/gif":       true,
+	"image/webp":      true,
+	"image/avif":      true,
+	"image/bmp":       true,
+	"image/svg+xml":   true,
+	"video/mp4":       true,
+	"video/webm":      true,
+	"video/ogg":       true,
+	"application/pdf": true,
+}
+
+func normalizeContentType(v string) string {
+	return strings.ToLower(strings.TrimSpace(strings.SplitN(v, ";", 2)[0]))
+}
+
+func previewableType(ct string) bool {
+	return previewableTypes[normalizeContentType(ct)]
 }
 
 // handleArchiveBucket streams a bucket (or one prefix inside it) as a zip.
@@ -824,6 +933,13 @@ func (a *Admin) handleUpload(w http.ResponseWriter, r *http.Request, bucket stri
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "对象名称无效。"})
 		return
 	}
+	// Browsers on Windows often label HEIC/HEIF as application/octet-stream.
+	// Infer a useful type from the extension so clients and previews can see it.
+	if contentType == "" || contentType == "application/octet-stream" {
+		if ct := contentTypeByExtension(key); ct != "" {
+			contentType = ct
+		}
+	}
 	tmp, err := a.Store.TempFile()
 	if err != nil {
 		writeErr(w, err)
@@ -853,6 +969,18 @@ func (a *Admin) handleUpload(w http.ResponseWriter, r *http.Request, bucket stri
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"object": meta})
+}
+
+// contentTypeByExtension fills in the gaps where browsers send
+// application/octet-stream for formats the OS does not register.
+func contentTypeByExtension(name string) string {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".heic":
+		return "image/heic"
+	case ".heif":
+		return "image/heif"
+	}
+	return mime.TypeByExtension(filepath.Ext(name))
 }
 
 func (a *Admin) handleListKeys(w http.ResponseWriter, r *http.Request) {
@@ -961,6 +1089,12 @@ func (a *Admin) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	// While the built-in proxy is on, the public address is derived from the
+	// chosen certificate and port. Return the derived value even if an older
+	// settings record still has a manual address.
+	if settings.ProxyEnabled {
+		settings.PublicEndpoint = proxyPublicEndpoint(settings.ProxyCertDomain, settings.ProxyPort)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"settings": settings,
 		"network": map[string]any{
@@ -971,11 +1105,28 @@ func (a *Admin) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (a *Admin) handleCertificates(w http.ResponseWriter, r *http.Request) {
+	store := fnos.DefaultStore()
+	certs, err := store.List()
+	resp := map[string]any{
+		"source": store.ConfPath,
+		"certs":  certs,
+	}
+	if err != nil {
+		resp["certs"] = []fnos.Info{}
+		resp["error"] = err.Error()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (a *Admin) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		CORSOrigins    *[]string `json:"corsOrigins"`
-		MaxUploadSize  *int64    `json:"maxUploadSize"`
-		PublicEndpoint *string   `json:"publicEndpoint"`
+		CORSOrigins     *[]string `json:"corsOrigins"`
+		MaxUploadSize   *int64    `json:"maxUploadSize"`
+		PublicEndpoint  *string   `json:"publicEndpoint"`
+		ProxyEnabled    *bool     `json:"proxyEnabled"`
+		ProxyPort       *int      `json:"proxyPort"`
+		ProxyCertDomain *string   `json:"proxyCertDomain"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -1004,11 +1155,79 @@ func (a *Admin) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	if body.PublicEndpoint != nil {
 		settings.PublicEndpoint = strings.TrimRight(strings.TrimSpace(*body.PublicEndpoint), "/")
 	}
+	if body.ProxyEnabled != nil {
+		settings.ProxyEnabled = *body.ProxyEnabled
+	}
+	if body.ProxyPort != nil {
+		settings.ProxyPort = *body.ProxyPort
+	}
+	if body.ProxyCertDomain != nil {
+		settings.ProxyCertDomain = strings.TrimSpace(*body.ProxyCertDomain)
+	}
+	if settings.ProxyPort == 0 {
+		settings.ProxyPort = 9443
+	}
+	// Settings saved from other cards must not fail because a previously
+	// configured certificate later expired or was removed. Only validate the
+	// proxy when the proxy form actually submitted fields.
+	if body.ProxyEnabled != nil || body.ProxyPort != nil || body.ProxyCertDomain != nil {
+		if err := validateProxySettings(settings, a.Cfg.Port, fnos.DefaultStore()); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+	}
+	// The built-in proxy owns the public address: share links and presigned
+	// URLs must use the certificate host and HTTPS port, not whatever the user
+	// typed earlier on the settings page.
+	if settings.ProxyEnabled {
+		settings.PublicEndpoint = proxyPublicEndpoint(settings.ProxyCertDomain, settings.ProxyPort)
+	}
 	if err := a.Store.SaveSettings(settings); err != nil {
 		writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
+}
+
+// proxyPublicEndpoint builds the address the built-in HTTPS listener exposes.
+// Wildcard certificates are registered as *.example.com; links have to point at
+// a concrete host, so the bare domain is the least surprising default.
+func proxyPublicEndpoint(domain string, port int) string {
+	host := strings.TrimPrefix(strings.TrimSpace(domain), "*.")
+	if host == "" {
+		return ""
+	}
+	if port == 0 {
+		port = 9443
+	}
+	if port == 443 {
+		return "https://" + host
+	}
+	return fmt.Sprintf("https://%s:%d", host, port)
+}
+
+// validateProxySettings rejects configurations that would make the built-in
+// listener fail only after the next restart, when the admin console is already
+// gone.
+func validateProxySettings(settings store.Settings, s3Port int, certs *fnos.Store) error {
+	port := settings.ProxyPort
+	if port < 1 || port > 65535 {
+		return errors.New("HTTPS 端口无效，请填写 1-65535 之间的端口")
+	}
+	if port == s3Port {
+		return errors.New("内置反向代理端口不能与 S3 端口相同")
+	}
+	if !settings.ProxyEnabled {
+		return nil
+	}
+	domain := strings.TrimSpace(settings.ProxyCertDomain)
+	if domain == "" {
+		return errors.New("启用内置反向代理时请选择飞牛证书")
+	}
+	if _, err := certs.Certificate(domain); err != nil {
+		return errors.New("无法使用所选证书：" + err.Error())
+	}
+	return nil
 }
 
 func (a *Admin) handlePresign(w http.ResponseWriter, r *http.Request) {

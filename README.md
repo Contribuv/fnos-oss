@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.22-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.22)
+[![Version](https://img.shields.io/badge/version-1.0.23-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.23)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -20,7 +20,7 @@
 - 访问密钥管理（启用、停用、删除、最近使用时间）
 - 访问密钥可按存储桶授权，支持只读密钥；未选桶表示全部桶
 - 桶策略：`private` / `public-read`（公共读仅允许匿名下载）
-- 管理端：概览、存储桶、访问密钥、连接示例、网络与安全、设置
+- 管理端：概览、存储桶、访问密钥、连接配置、网络安全、反向代理、通用设置、使用说明
 - 管理端可将整个存储桶（或当前目录）流式打包为 zip 下载，无需安装客户端
 - 管理端使用飞牛统一网关 + 管理员校验，不额外占用 TCP 端口
 - 安装向导与“应用中心 → 应用设置”均可修改 S3 端口，保存后自动重启
@@ -70,14 +70,14 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.22_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.22_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.23_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.23_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
 Windows 没有 POSIX 权限位，`fnpack` 会把包内文件打成 `0666`。两个构建脚本都会在打包后自动运行 `tools/fixfpk`，把 `cmd/*` 与 `app/fnososs` 修正为 `0755`、其余文件修正为 `0644`，因此在 Windows 上构建的包也可以直接安装，无需回到 Linux 重新打包。
 
-修正权限会重写包内的 `app.tgz`，使 `fnpack` 事先写好的 `META-INF/checksums.json` 与签名失效。因此 Windows 构建流程是“先用 `fnpack build --nosign` 打包 → `fixfpk` 修正权限并重新签名”：`fixfpk` 会按 `fnpack` 的格式重建 `META-INF/checksums.json`、`META-INF/signature.json` 和 `META-INF/developer.crt`。没有证书时只修正权限，输出的包仅用于本地调试，不能提交上架。签名格式（`FNPACK-SIGNATURE-V1\n<证书 SHA-256 指纹>\n<checksums.json>`，RSA-SHA256）由 `tools/fixfpk` 的单元测试覆盖。
+修正权限会重写包内的 `app.tgz`，使 `fnpack` 事先写好的 `META-INF/checksums.json` 与签名失效。因此 Windows 构建流程是“先用 `fnpack build --nosign` 打包 → `fixfpk` 修正权限并重新签名”：`fixfpk` 会按 `fnpack` 的格式重建 `META-INF/checksums.json`、`META-INF/signature.json` 和 `META-INF/developer.crt`。未找到证书时脚本会明确提示“生成未签名包”，这种包只能本地调试，飞牛会拒绝安装。签名格式（`FNPACK-SIGNATURE-V1\n<证书 SHA-256 指纹>\n<checksums.json>`，RSA-SHA256）由 `tools/fixfpk` 的单元测试覆盖。
 
 > 已知问题：fnpack 1.3.3 的 Windows 版本在打包末尾对只读句柄调用 `fsync`，会报 `Compress ... file error : sync ... Access is denied`。可改用 Linux/macOS 打包，或使用已跳过该 `fsync` 的本地副本（`tools/fnpack.exe`，已被 `.gitignore` 忽略）。
 
@@ -135,7 +135,20 @@ export AWS_DEFAULT_REGION='us-east-1'
 aws --endpoint-url http://NAS_IP:9100 s3 ls
 ```
 
-## 公网访问（Lucky 反向代理）
+## 公网访问
+
+### 内置反向代理（可选）
+
+管理端左侧「系统 → 反向代理」可以让应用自己监听一个 HTTPS 入口，直接提供 S3 API，无需再安装 Lucky / Nginx：
+
+- 证书自动读取自飞牛「系统设置 → 证书管理」，用户只需选择一张证书，不需要填写 PEM 路径
+- 填写 HTTPS 端口（默认 `9443`，不能与 S3 端口相同）；使用 `443` 时分享链接会省略端口
+- 启用后「公网 / 反向代理地址」会自动使用证书域名与端口，无需在设置页手填
+- 保存后重启应用生效；应用每 30 秒自动重载证书，续期后无需重新配置
+- 该入口的响应会带 `X-Debug-Host`，值为服务端实际收到的 Host，方便排查域名与端口
+- 只应把内置入口或原 S3 端口其中一个暴露到公网，不要同时映射
+
+### 外部反向代理（Lucky / Nginx）
 
 1. 准备独立域名（例如 `s3.example.com`）和 HTTPS 证书。
 2. 在 Lucky 新建 Web 服务/反向代理：前端 `https://s3.example.com`，后端 `http://127.0.0.1:<S3端口>`。
@@ -212,12 +225,29 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
+### v1.0.23 · 2026-12-06
+
+- 管理端支持点击对象名称直接预览图片、视频与 PDF，视频可拖动进度（Range 流式读取，不预先下载整包）
+- 预览浮窗支持上一个/下一个、键盘左右方向键切换、Esc 关闭，并保留下载入口
+- 对象下载接口补充安全响应头：图片/视频/PDF 之外的类型强制下载，禁止 MIME 嗅探，SVG 以 `sandbox` 方式打开，避免通过 S3 上传的 HTML 在管理端同源执行脚本
+- 设置页“外观”改为自定义分段控件，不再使用原生下拉框
+- 反向代理改为独立页面：自动读取飞牛系统证书，只需选择证书并填写 HTTPS 端口；启用后自动接管公网地址，证书续期自动重载
+- 侧栏“设置”更名为“通用设置”，新增“使用说明”页：按当前端口讲解局域网连接、内置反代、Lucky / Nginx、frp 与 nps 穿透，面向首次使用的用户
+- 修复浅色主题下代码块仍显示为深色的问题，代码块配色现在跟随主题
+- 侧栏文案统一为 4 字（“网络与安全”改为“网络安全”）；网络安全页改为“访问路径 + 公网入口 + 上线检查”，不再重复反向代理页的 Lucky 教程；通用设置页移除重复的反向代理入口，并在页尾补充保存按钮
+- “开发文档”从浮窗改为与“使用说明”一致的单页（`#/docs`），移动端目录改为可折叠；分享链接改为多行完整显示，不再单行省略
+- 反向代理页新增“运行事件”：只记录内置 HTTPS 入口的启动、证书加载与热重载、监听故障，不展示逐条访问请求；同时移除 HTTPS 入口卡片里重复的“重启应用生效”按钮
+- 使用说明与开发文档的目录支持点击高亮与滚动联动；nps 章节只讲 NAS 客户端如何对接，不再展示 nps 服务端管理后台
+- 分享链接弹窗新增关闭按钮，复制按钮移到链接下方单独一行，并调整帮助文字与分隔线间距；重启确认弹窗补充标题与按钮之间的留白；存储桶详情页的返回面包屑与标题左对齐
+- HEIC / HEIF 文件点击时给出“浏览器无法在线预览”的说明并引导下载；管理端上传时按扩展名补全 Content-Type
+- 修复连接配置页 Endpoint 行缺少图标、卡片圆角被整行背景覆盖的问题
+- 构建流程恢复开发者证书签名：先无签名打包，修正权限后由 `fixfpk` 重建 `META-INF` 并签名，避免安装包因签名缺失被飞牛拒绝
+
 ### v1.0.22 · 2026-12-03
 
-- 应用包改用开发者证书签名，安装与升级时可通过 fnOS 签名校验，可提交应用中心上架
-- 构建工具升级至 fnpack 1.3.x，支持 `fnpack cert` 证书管理
-- Windows 打包流程改为“无签名打包 → 修正文件权限 → 重新签名”，修复 `fixfpk` 改写 `app.tgz` 导致签名失效的问题
-- 新增签名自动化测试，校验 `checksums.json` 与 RSA 签名格式
+- 应用包改用开发者证书签名（由 fnOS App Center CA 签发），安装与升级时可通过 fnOS 签名校验
+- 打包工具升级至 fnpack 1.3.x；Windows 流程改为“无签名打包 → 修正文件权限 → 重新签名”，修复 `fixfpk` 改写 `app.tgz` 后签名失效的问题
+- 新增签名自动化测试，覆盖 `checksums.json` 与 RSA 签名格式
 
 ### v1.0.21 · 2026-11-30
 

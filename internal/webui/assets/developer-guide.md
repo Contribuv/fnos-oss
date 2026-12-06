@@ -132,6 +132,7 @@ data/
 | GET | `/api/session` | 当前用户、版本、是否开发模式 |
 | GET | `/api/overview` | 运行状态、容量、Endpoint、LAN 地址 |
 | GET | `/api/activity?limit=` | 最近活动（默认最多 500 条） |
+| GET | `/api/proxy-events?limit=` | 内置反向代理运行事件（启动、证书、监听故障） |
 | GET | `/api/buckets` | 桶列表（含 `rootPath`） |
 | POST | `/api/buckets` | 新建桶 `{ "name": "photos", "rootPath": "/vol1/share/photos" }`；`rootPath` 省略即为内部模式 |
 | DELETE | `/api/buckets/{name}` | 删除空桶 |
@@ -198,6 +199,8 @@ Windows 没有 POSIX 权限位，`fnpack` 会把包内文件打成 `0666`；两�
 - 没有构建步骤，也没有 CDN；所有图标是内联 SVG。
 - 修改 `app.js` 或 `app.css` 后必须把 `index.html` 里的 `?v=` 递增，否则浏览器会继续使用缓存的旧文件（HTML 是 `no-cache`，静态资源是 `max-age=3600`）。
 - 主题通过 CSS 变量实现，跟随飞牛桌面或系统偏好；手动选择写入 `localStorage`。
+- 代码块配色由 `--code-bg` / `--code-text` / `--code-border` / `--code-copy-*` 控制，浅色与深色主题各定义一套；新增文档样式时不要硬编码深色。
+- “使用说明”页由 `renderGuide()` 渲染，“开发文档”单页由 `renderDocs()` 渲染，两者共用 `.docs-list` / `.docs-steps` / `.docs-faq` 与 `code()`；左侧目录使用 `<details class="guide-toc">`，桌面端默认展开，≤620px 默认收起，点锚点后自动关闭。目录按钮点击后立即高亮，滚动时由 `initTocSpy()` 同步当前章节（`aria-current="true"`）。正文里的端口取自 `/api/overview`。
 - 响应式断点：`1120px` 调整网格，`900px` 切换为抽屉式导航（汉堡按钮 + 遮罩），`620px` 单列布局。
 - 首次渲染前会从父窗口读取 Semi 主题变量，避免闪烁。
 
@@ -212,7 +215,7 @@ go test ./...
 - `internal/admin`：API 行为与鉴权
 - `tools/fixfpk`：权限修正
 
-前端没有自动化测试，改动后至少验证：桌面与 ≤900px 宽度下的导航、文档弹窗、上传/下载与分享链接。
+前端没有自动化测试，改动后至少验证：桌面与 ≤900px 宽度下的导航、开发文档单页与移动端折叠目录、目录高亮与滚动联动、上传/下载、分享链接多行完整显示，以及反向代理运行事件列表。
 
 ## 11. 发布检查清单
 
@@ -221,7 +224,8 @@ go test ./...
 3. 确认 `maintainer` / `maintainer_url`、`distributor` / `distributor_url` 正确。
 4. 递增 `index.html` 里的资源版本 `?v=`。
 5. 运行 `go test ./...`，再执行 `build.ps1` / `build.sh`。
-6. 安装 fpk，验证安装向导、端口修改、重启与卸载。
+6. 确认构建输出包含 `fixed and signed`，且发布前用证书验证 `META-INF/signature.json`；未签名的包飞牛无法安装。
+7. 安装 fpk，验证安装向导、端口修改、重启与卸载。
 
 `appname` 与 `desktop_applaunchname` 不要修改：它们决定安装记录、升级路径与数据目录关联。
 
@@ -326,7 +330,56 @@ img.src = url;
 - 数据库只保存对象键，不保存签名 URL；
 - 批量列表一次签完，不要每张图单独请求。
 
-### 13.3 Lucky 反向代理的 Host 设置
+### 13.3 内置反向代理
+
+如果不想额外安装 Lucky / Nginx，可以在管理端左侧「系统 → 反向代理」启用一个 HTTPS 入口：
+
+1. 在证书列表中选择一张来自飞牛「系统设置 → 证书管理」的证书；证书、私钥和续期都由飞牛系统维护，应用不要求填写 PEM 路径。
+2. 填写 HTTPS 端口，默认 `9443`，不能与 S3 端口相同；使用 `443` 时分享链接会省略端口。
+3. 保存后重启应用生效。启用后「公网 / 反向代理地址」会自动设为证书域名与端口，不需要在设置页手填。
+4. 应用每 30 秒检查并重载证书，ACME 续期后无需重新配置；证书目录结构为 `ssls/<域名>/<时间戳>/fullchain.crt`，旧时间戳目录不可读时会自动回退到最新可读目录。
+5. 该入口与 S3 端口共用同一套 S3 API，不需要再做端口转发或额外跳转。
+
+内置入口会为每个响应加上 `X-Debug-Host`，值是服务端实际收到的 Host，可用来确认域名与端口是否完整：
+
+```bash
+curl -sI "https://s3.example.com:9443/demo-bucket/uploads/a.jpg" | grep -i x-debug-host
+# X-Debug-Host: s3.example.com:9443
+```
+
+只应把内置入口或原 S3 端口其中一个暴露到公网，不要同时映射。
+
+### 13.4 外部反向代理：Nginx
+
+```nginx
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name s3.example.com;
+
+    ssl_certificate     /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    client_max_body_size 0;
+    proxy_http_version 1.1;
+    proxy_request_buffering off;
+
+    location / {
+        proxy_pass http://127.0.0.1:9100;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        add_header X-Debug-Host $http_host always;
+    }
+}
+```
+
+`$http_host` 会保留客户端请求里的域名与端口；不要用 `$host`（会丢掉端口）。`add_header X-Debug-Host` 仅用于排查，确认后可以删除。大文件上传需要关闭请求缓冲并放宽超时，否则会出现 413 或提前断开。
+
+### 13.5 外部反向代理：Lucky 的 Host 设置
 
 Lucky 默认会把 Host 的端口去掉再转发，导致预签名链接返回 `SignatureDoesNotMatch`。必须显式传递 Host：
 
@@ -363,16 +416,16 @@ curl -sI "https://s3.example.com:7755/demo-bucket/uploads/a.jpg" | grep -i x-deb
 
 确认后删除该调试头。保存配置后关闭再打开 Web 服务规则，并重新生成预签名链接。
 
-### 13.4 注意事项
+### 13.6 注意事项
 
-1. `endpoint` 必须与浏览器地址完全一致，包括端口；反向代理必须保留原始 Host（含端口）。
+1. `endpoint` 必须与浏览器地址完全一致，包括端口；反向代理必须保留原始 Host（含端口）。启用内置反向代理后，公网地址会自动使用所选证书域名与监听端口，不需要手动对齐。
 2. SDK 必须开启 path-style（`forcePathStyle` / `addressing_style: path` / `use_path_style_endpoint`）。
 3. 只签 `host`，不要附加 `content-type`、`acl` 等参数。
 4. Secret Key 只能放在服务端，前端不得参与签名计算。
 5. 签名 URL 在有效期内等同公开，谁拿到都能访问；用户级权限必须在业务后端判断。
 6. 签名 URL 绑定 host、路径和查询参数，任何字符改动都会 `SignatureDoesNotMatch`。
 
-### 13.5 验收
+### 13.7 验收
 
 ```bash
 # 私有桶裸链接：403

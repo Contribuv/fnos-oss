@@ -75,12 +75,19 @@ type Settings struct {
 	CORSOrigins    []string `json:"corsOrigins"`
 	MaxUploadSize  int64    `json:"maxUploadSize"`
 	PublicEndpoint string   `json:"publicEndpoint"`
+	// Built-in reverse proxy: an optional HTTPS listener that serves the S3
+	// handler directly. Certificates come from fnOS 系统设置 → 证书管理; users
+	// choose a domain and a port, never PEM paths.
+	ProxyEnabled    bool   `json:"proxyEnabled"`
+	ProxyPort       int    `json:"proxyPort"`
+	ProxyCertDomain string `json:"proxyCertDomain"`
 }
 
 func DefaultSettings() Settings {
 	return Settings{
 		CORSOrigins:   []string{"*"},
 		MaxUploadSize: 0, // unlimited
+		ProxyPort:     9443,
 	}
 }
 

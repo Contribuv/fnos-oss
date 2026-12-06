@@ -17,6 +17,7 @@ import (
 
 	"fnososs/internal/admin"
 	"fnososs/internal/config"
+	"fnososs/internal/fnos"
 	"fnososs/internal/restore"
 	"fnososs/internal/s3"
 	"fnososs/internal/store"
@@ -66,16 +67,17 @@ func main() {
 
 	started := time.Now()
 	activity := admin.NewActivity(500)
+	proxyLog := admin.NewProxyLog(200)
 	s3Server := &s3.Server{
 		Store: st, Region: cfg.Region, Logger: logger,
 		OnRequest: activity.Add,
 	}
-	adminServer := admin.New(st, cfg, started, activity)
+	adminServer := admin.New(st, cfg, started, activity, proxyLog)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	errs := make(chan error, 4)
+	errs := make(chan error, 8)
 	servers := []*http.Server{}
 
 	tcpAddr := net.JoinHostPort(cfg.ListenHost, fmt.Sprintf("%d", cfg.Port))
@@ -96,6 +98,31 @@ func main() {
 			errs <- err
 		}
 	}()
+
+	// Optional built-in HTTPS reverse proxy. It shares the S3 handler, so it is
+	// an alternative entry point rather than a second storage server.
+	if settings, err := st.Settings(); err != nil {
+		logger.Warn("read settings for builtin reverse proxy", "error", err)
+		proxyLog.Add("warn", "读取反向代理设置失败，未启动 HTTPS 入口", err.Error())
+	} else if settings.ProxyEnabled {
+		proxySrv, proxyLn, err := newBuiltinProxy(settings, fnos.DefaultStore(), s3Server, logger, proxyLog.Add)
+		if err != nil {
+			logger.Error("builtin reverse proxy disabled", "error", err)
+			proxyLog.Add("err", "内置反向代理启动失败", err.Error())
+		} else {
+			servers = append(servers, proxySrv)
+			go func() {
+				logger.Info("builtin reverse proxy listening",
+					"addr", proxyLn.Addr().String(), "domain", settings.ProxyCertDomain)
+				proxyLog.Add("ok", "内置反向代理已启动",
+					fmt.Sprintf("监听 %s，证书域名 %s", proxyLn.Addr().String(), settings.ProxyCertDomain))
+				if err := proxySrv.Serve(proxyLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					proxyLog.Add("err", "内置反向代理监听中断", err.Error())
+					errs <- err
+				}
+			}()
+		}
+	}
 
 	if cfg.SocketPath != "" {
 		if runtime.GOOS == "windows" {

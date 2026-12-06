@@ -26,7 +26,7 @@ func archiveAdmin(t *testing.T) *Admin {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	return New(st, config.Default(), time.Now(), NewActivity(10))
+	return New(st, config.Default(), time.Now(), NewActivity(10), NewProxyLog(10))
 }
 
 func adminGet(t *testing.T, a *Admin, target string) *httptest.ResponseRecorder {
