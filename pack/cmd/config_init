@@ -4,8 +4,9 @@ set -u
 
 PORT="${wizard_port:-}"
 if [ -z "${PORT}" ]; then
-    echo "请填写 S3 TCP 端口。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
-    exit 1
+    # Folder authorization changes ("可访问文件") trigger the config flow
+    # without a wizard_port. Nothing to validate in that case.
+    exit 0
 fi
 case "${PORT}" in
     *[!0-9]*)

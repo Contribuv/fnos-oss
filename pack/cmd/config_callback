@@ -17,6 +17,15 @@ valid_port() {
     [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]
 }
 
+# Folder authorization changes arrive without wizard_port. The system may stop
+# the app while updating ACLs, so start it again; main start is idempotent and
+# does nothing when the service is already running.
+if [ -z "${PORT}" ]; then
+    log "config changed without port, ensuring service is running"
+    bash "${CMD_DIR}/main" start >/dev/null 2>&1 || true
+    exit 0
+fi
+
 if ! valid_port "${PORT}"; then
     echo "S3 端口无效：${PORT}。请填写 1024-65535 之间的端口。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
     exit 1

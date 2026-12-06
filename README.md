@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.30-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.30)
+[![Version](https://img.shields.io/badge/version-1.0.31-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.31)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -70,8 +70,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.30_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.30_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.31_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.31_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -225,15 +225,21 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.30 · 2026-12-06
+### v1.0.31 · 2026-12-06
+
+- 修复在飞牛「应用设置 → 可访问文件」中新增文件夹授权后应用意外停止、需要手动启动的问题
+- `config_init` 在未提供 `wizard_port` 的授权变更中不再误报「请填写 S3 TCP 端口」
+- `config_callback` 对无端口变更改为幂等启动服务，权限更新后应用保持运行
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.30 · 2026-12-06
 
 - 修复正式环境恢复备份后点“立即重启并应用”提示“当前环境无法自动重启”的问题：飞牛的 `TRIM_APPDEST` 指向应用 target 目录（`/volX/@appcenter/fnos-oss`），其中不含生命周期脚本；现在改为定位 `/var/apps/{appname}/cmd/main`
 - `cmd/main` 启动时把自身真实路径写入 `TRIM_PKGVAR/restart-script`，管理端优先使用该路径，安装目录布局变化时仍可自动重启
 - 对记录的脚本路径增加校验，只接受 `/var/apps/*/cmd/main`，避免恢复包写入的路径被执行
 - 新增自动重启路径解析的单元测试
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.23 · 2026-12-06
 

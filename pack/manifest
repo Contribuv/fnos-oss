@@ -1,5 +1,5 @@
 appname=fnos-oss
-version=1.0.30
+version=1.0.31
 display_name=轻量对象存储
 desc=轻量、私有部署的 S3 兼容对象存储。支持存储桶、访问密钥、分段上传、分享链接与公共读策略。可直接对接 Typecho 博客（开源插件），也可按开发文档自行接入博客、图床等应用。
 platform=x86
@@ -16,4 +16,4 @@ ctl_stop=true
 service_port=9100
 checkport=false
 disable_authorization_path=false
-changelog=修复正式环境无法自动重启：飞牛的 TRIM_APPDEST 指向 target 目录，不包含生命周期脚本，现已改为定位 /var/apps/{appname}/cmd/main，并由 cmd/main 启动时记录真实路径；恢复备份后可直接在管理端点“立即重启并应用”。
+changelog=修复在飞牛“应用设置 → 可访问文件”中新增文件夹授权后应用意外停止、需要手动启动的问题：配置流程在未提供端口时不再报错，并在授权更新后确保服务保持运行。
