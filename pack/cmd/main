@@ -10,6 +10,14 @@ LOG="${VAR}/app.log"
 SOCK="${TRIM_APPDEST}/app.sock"
 DATA="${VAR}/data"
 
+# TRIM_APPDEST points at the target directory and does not contain cmd/main.
+# Record where this lifecycle script really lives so the server can restart the
+# app without guessing the installation layout.
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+if [ -n "${VAR:-}" ] && [ -n "${SELF}" ]; then
+    printf '%s\n' "${SELF}" > "${VAR}/restart-script" 2>/dev/null || true
+fi
+
 log_msg() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG}" 2>/dev/null
 }

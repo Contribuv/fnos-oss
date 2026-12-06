@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.23-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.23)
+[![Version](https://img.shields.io/badge/version-1.0.30-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.30)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -70,8 +70,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.23_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.23_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.30_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.30_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -225,7 +225,17 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.23 · 2026-12-06
+### v1.0.30 · 2026-12-06
+
+- 修复正式环境恢复备份后点“立即重启并应用”提示“当前环境无法自动重启”的问题：飞牛的 `TRIM_APPDEST` 指向应用 target 目录（`/volX/@appcenter/fnos-oss`），其中不含生命周期脚本；现在改为定位 `/var/apps/{appname}/cmd/main`
+- `cmd/main` 启动时把自身真实路径写入 `TRIM_PKGVAR/restart-script`，管理端优先使用该路径，安装目录布局变化时仍可自动重启
+- 对记录的脚本路径增加校验，只接受 `/var/apps/*/cmd/main`，避免恢复包写入的路径被执行
+- 新增自动重启路径解析的单元测试
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.23 · 2026-12-06
 
 - 管理端支持点击对象名称直接预览图片、视频与 PDF，视频可拖动进度（Range 流式读取，不预先下载整包）
 - 预览浮窗支持上一个/下一个、键盘左右方向键切换、Esc 关闭，并保留下载入口
@@ -243,13 +253,13 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 - 修复连接配置页 Endpoint 行缺少图标、卡片圆角被整行背景覆盖的问题
 - 构建流程恢复开发者证书签名：先无签名打包，修正权限后由 `fixfpk` 重建 `META-INF` 并签名，避免安装包因签名缺失被飞牛拒绝
 
-### v1.0.22 · 2026-12-03
+#### v1.0.22 · 2026-12-03
 
 - 应用包改用开发者证书签名（由 fnOS App Center CA 签发），安装与升级时可通过 fnOS 签名校验
 - 打包工具升级至 fnpack 1.3.x；Windows 流程改为“无签名打包 → 修正文件权限 → 重新签名”，修复 `fixfpk` 改写 `app.tgz` 后签名失效的问题
 - 新增签名自动化测试，覆盖 `checksums.json` 与 RSA 签名格式
 
-### v1.0.21 · 2026-11-30
+#### v1.0.21 · 2026-11-30
 
 - 安装向导新增已有数据处理方式：沿用旧数据库或全新安装（旧数据自动备份为 `data.keep-*`）
 - 卸载向导新增“保留数据 / 同时删除数据”选择，默认保留
@@ -257,9 +267,6 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 - 概览的安全提示改为持久“不再提示”，不再因重新打开页面而出现
 - 侧栏新增“意见反馈”，一键打开项目页评论区（新窗口），不嵌入第三方页面
 - 管理端静态资源按版本加载，升级后不再因浏览器缓存看到旧界面；修复恢复区对齐与反馈页移动端布局
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.20 · 2026-11-17
 

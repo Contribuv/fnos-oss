@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -135,17 +136,67 @@ func (a *Admin) handleRestart(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// restartScript locates cmd/main of the installed application. TRIM_APPDEST
+// points at the target directory (/volX/@appcenter/{appname}), which holds the
+// application files but not cmd/main, so lifecycle scripts live under
+// /var/apps/{appname}/cmd instead. cmd/main also records its own path in
+// TRIM_PKGVAR so the lookup keeps working if the installation layout changes.
 func restartScript() (string, bool) {
-	dest := strings.TrimSpace(os.Getenv("TRIM_APPDEST"))
-	if dest == "" {
-		return "", false
+	for _, p := range restartCandidates() {
+		st, err := os.Stat(p)
+		if err == nil && !st.IsDir() {
+			return p, true
+		}
 	}
-	p := filepath.Join(dest, "cmd", "main")
-	st, err := os.Stat(p)
-	if err != nil || st.IsDir() {
-		return "", false
+	return "", false
+}
+
+func restartCandidates() []string {
+	var out []string
+	seen := make(map[string]bool, 3)
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p == "" || p == "." || seen[p] {
+			return
+		}
+		seen[p] = true
+		out = append(out, p)
 	}
-	return p, true
+
+	if varDir := strings.TrimSpace(os.Getenv("TRIM_PKGVAR")); varDir != "" {
+		if data, err := os.ReadFile(filepath.Join(varDir, "restart-script")); err == nil {
+			if p := path.Clean(strings.TrimSpace(string(data))); validInstallScript(p) {
+				add(p)
+			}
+		}
+	}
+
+	appname := strings.TrimSpace(os.Getenv("TRIM_APPNAME"))
+	if appname == "" {
+		if dest := strings.TrimSpace(os.Getenv("TRIM_APPDEST")); dest != "" {
+			appname = filepath.Base(filepath.Clean(dest))
+		}
+	}
+	if appname != "" && appname != "." && appname != ".." && !strings.ContainsAny(appname, `/\`) {
+		add(path.Join("/var/apps", appname, "cmd", "main"))
+	}
+
+	// Fallback for development layouts where cmd/ sits next to the app files.
+	if dest := strings.TrimSpace(os.Getenv("TRIM_APPDEST")); dest != "" {
+		add(filepath.Join(dest, "cmd", "main"))
+	}
+	return out
+}
+
+// validInstallScript only trusts absolute paths under /var/apps/*/cmd/main.
+// The recorded path lives in the data volume, which a restored backup can
+// replace, so it must not be able to point the restart at an arbitrary file.
+func validInstallScript(p string) bool {
+	p = path.Clean(strings.TrimSpace(p))
+	if !strings.HasPrefix(p, "/var/apps/") {
+		return false
+	}
+	return path.Base(p) == "main" && path.Base(path.Dir(p)) == "cmd"
 }
 
 func restartAvailable() bool {
