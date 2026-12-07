@@ -690,6 +690,8 @@ body.nav-lock { overflow: hidden; }
   font-family: var(--mono); font-size: 11.5px; font-weight: 650; vertical-align: 2px;
 }
 .guide-card .card-body { font-size: 13px; line-height: 1.8; color: var(--text-2); }
+.guide-card .docs-main > :first-child { margin-top: 0; }
+.guide-card .docs-main > :last-child { margin-bottom: 0; }
 .guide-card .card-body > p { margin: 8px 0 0; }
 .guide-card .card-body > p:first-child { margin-top: 0; }
 .guide-sub { margin: 18px 0 8px; font-size: 13.5px; font-weight: 650; color: var(--text); }

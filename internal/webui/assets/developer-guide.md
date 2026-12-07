@@ -3,10 +3,6 @@
 > 轻量对象存储（fnos-oss）——可安装到飞牛 fnOS 的单机 S3 兼容对象存储。
 > 本项目仓库：https://github.com/Contribuv/fnos-oss
 
-<!-- web-only -->
-> **开始前**：如果客户端要从公网访问，请先通过内置反向代理，或 Lucky / Nginx / frp / nps 暴露 S3 端口并启用 HTTPS。确认 `curl -sI {{ENDPOINT}}/` 能收到响应（返回 403 也说明网络已通）后再开始写代码，避免把网络问题误判成签名错误。
-<!-- /web-only -->
-
 > **对接参数与硬性约束**
 >
 > - Endpoint：`{{ENDPOINT}}`
@@ -363,6 +359,7 @@ Lucky 的配置同理：Web 服务 → 添加子规则，前端填域名并开�
 ![Lucky 高级设置：HTTP 后端请求头与自定义配置](lucky-host.svg)
 
 图中同时演示了「后端请求头」和「自定义配置」两种写法，实际配置任选一种即可。
+
 <!-- /web-only -->
 
 ## 10. 错误码

@@ -2213,7 +2213,7 @@ sudo systemctl status frpc`)}
         while (
           k < block.length &&
           block[k].trim() &&
-          !/^(```|>|#{1,4}\s|\s*[-*]\s+|\s*\d+\.\s+|\s*\|)/.test(block[k])
+          !/^(```|>|#{1,4}\s|\s*[-*]\s+|\s*\d+\.\s+|\s*\||<!--)/.test(block[k])
         ) para.push(block[k++]);
         if (para.length) html.push(`<p>${mdInline(para.join(" "))}</p>`);
         else k++;
@@ -2248,11 +2248,39 @@ sudo systemctl status frpc`)}
     return out.join("\n");
   }
 
-  function guideToc(md) {
-    return String(md).split("\n").map((line) => /^##\s+(.*)$/.exec(line)).filter(Boolean).map((m) => {
-      const head = mdHeading(m[1]);
-      return { id: mdSlug(head.title), title: head.num ? head.title : m[1] };
-    });
+  // 把文档按二级标题拆成卡片：前言单独一张，其余每个 ## 章节一张卡片。
+  // 代码块里以 ## 开头的行不参与拆分。
+  function guideSections(md) {
+    const lines = String(md).replace(/\r\n/g, "\n").split("\n");
+    const intro = [];
+    const sections = [];
+    let current = null;
+    let fence = false;
+    for (const line of lines) {
+      if (/^```/.test(line)) fence = !fence;
+      const h = !fence && /^##\s+(.*)$/.exec(line);
+      if (h) {
+        if (current) sections.push(current);
+        const head = mdHeading(h[1]);
+        current = { id: mdSlug(head.title), num: head.num, title: head.title, lines: [] };
+      } else if (current) {
+        current.lines.push(line);
+      } else {
+        intro.push(line);
+      }
+    }
+    if (current) sections.push(current);
+    // 文档标题由页面头部展示，正文里不再重复。
+    const introMd = intro.filter((line) => !/^#\s+/.test(line)).join("\n").trim();
+    return {
+      introMd,
+      sections: sections.map((s) => ({
+        id: s.id,
+        num: s.num,
+        title: s.title,
+        body: s.lines.join("\n").trim(),
+      })),
+    };
   }
 
   async function renderDocs() {
@@ -2261,8 +2289,9 @@ sudo systemctl status frpc`)}
     state.overview = ov;
     const res = await fetch("assets/developer-guide.md", { cache: "no-cache" });
     if (!res.ok) throw new Error("开发文档加载失败，请刷新页面重试");
-    const md = fillGuide(await res.text(), guideParams(ov, settingsData));
-    const toc = guideToc(md);
+    const params = guideParams(ov, settingsData);
+    const { introMd, sections } = guideSections(fillGuide(await res.text(), params));
+    const toc = sections.map((s) => ({ id: s.id, title: s.title }));
     page(`
       <div class="page-head">
         <div><h1>开发文档</h1><p>客户端如何用 S3 API 对接本服务 · 下载后发给 AI，说明要实现的功能即可生成代码</p></div>
@@ -2272,14 +2301,19 @@ sudo systemctl status frpc`)}
         </div>
       </div>
       <div class="callout" style="margin-bottom:16px">
-        公网对接前，先在「反向代理」启用内置 HTTPS，或用 Lucky / Nginx / frp / nps 暴露 S3 端口；确认客户端能连通后再开始写代码，避免把网络问题误判成签名错误。
+        公网对接前，先在「反向代理」启用内置 HTTPS，或用 Lucky / Nginx / frp / nps 暴露 S3 端口；用 <code class="mono">curl -sI ${esc(params.ENDPOINT || "http://<Endpoint>")}/</code> 确认有响应（403 也算通）后再写代码，避免把网络问题误判成签名错误。
       </div>
       <div class="guide-layout">
         ${outlineToc(toc, "doc-jump", "doc")}
         <div class="guide-main">
-          <section class="card guide-card">
-            <div class="card-body help-body"><div class="docs-main docs-embedded">${renderMarkdown(md)}</div></div>
-          </section>
+          ${introMd ? `<section class="card guide-card" id="doc-overview">
+            <div class="card-head"><h2>概览</h2><span class="badge">必读</span></div>
+            <div class="card-body help-body"><div class="docs-main docs-embedded">${renderMarkdown(introMd)}</div></div>
+          </section>` : ""}
+          ${sections.map((s) => `<section class="card guide-card" id="doc-${esc(s.id)}">
+            <div class="card-head"><h2>${s.num ? `<span class="guide-num">${esc(s.num)}</span>` : ""}${esc(s.title)}</h2></div>
+            <div class="card-body help-body"><div class="docs-main docs-embedded">${renderMarkdown(s.body)}</div></div>
+          </section>`).join("")}
         </div>
       </div>`);
     setCrumb();
