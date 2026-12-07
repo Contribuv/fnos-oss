@@ -2086,7 +2086,7 @@ sudo systemctl status frpc`)}
   // troubleshooting, so the console stays useful on an offline NAS.
   // ------------------------------------------------------- markdown 渲染
   // 开发文档只有一份源文件 assets/developer-guide.md：页面直接渲染它，
-  // 下载也用它，避免页面和下载内容各自维护后逐渐走偏。
+  // 下载时用 <!-- web-only --> 标记剔除只给人看的提示，避免两边各自维护。
   function guideParams(ov, settingsData) {
     const settings = (settingsData && settingsData.settings) || {};
     const network = (settingsData && settingsData.network) || {};
@@ -2103,6 +2103,16 @@ sudo systemctl status frpc`)}
     return String(md).replace(/\{\{([A-Z_]+)\}\}/g, (all, key) => (
       Object.prototype.hasOwnProperty.call(values, key) ? values[key] : all
     ));
+  }
+
+  // 页面上的“开始前”“用 AI 写客户端”等是写给人看的提示，下载给 AI 时剔除，
+  // 避免模型把操作流程当成接口要求。截图是页面内的相对路径，下载后无法访问，也一并去掉。
+  function guideForAI(md) {
+    return String(md)
+      .replace(/<!--\s*web-only\s*-->[\s\S]*?<!--\s*\/web-only\s*-->/g, "\n")
+      .replace(/!\[[^\]]*\]\([^)\s]+\)\n?/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim() + "\n";
   }
 
   function mdInline(text) {
@@ -2143,6 +2153,8 @@ sudo systemctl status frpc`)}
       while (k < block.length) {
         const line = block[k];
         if (!line.trim()) { k++; continue; }
+        // 文档里的 HTML 注释只用于标记“仅页面展示”的段落，不渲染。
+        if (/^\s*<!--/.test(line)) { k++; continue; }
 
         if (/^```/.test(line)) {
           const lang = line.slice(3).trim();
@@ -2212,6 +2224,7 @@ sudo systemctl status frpc`)}
     while (i < source.length) {
       const line = source[i];
       if (!line.trim()) { i++; continue; }
+      if (/^\s*<!--/.test(line)) { i++; continue; }
       const h = /^(#{1,4})\s+(.*)$/.exec(line);
       if (h) {
         const level = h[1].length;
@@ -2280,7 +2293,7 @@ sudo systemctl status frpc`)}
 
     const res = await fetch("assets/developer-guide.md", { cache: "no-cache" });
     if (!res.ok) throw new Error("下载文档失败，请刷新页面后重试");
-    const text = fillGuide(await res.text(), values);
+    const text = guideForAI(fillGuide(await res.text(), values));
 
     const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -2727,16 +2740,6 @@ sudo systemctl status frpc`)}
   });
 
   // ------------------------------------------------------------- events
-  // 滚动条平时完全隐藏，滚动时短暂显示，停下 0.9s 后自动收回。
-  // capture 阶段监听可以同时覆盖 window 和页面内的滚动容器（代码块、侧栏）。
-  let scrollbarTimer = 0;
-  function flashScrollbar() {
-    const root = document.documentElement;
-    root.classList.add("is-scrolling");
-    clearTimeout(scrollbarTimer);
-    scrollbarTimer = setTimeout(() => root.classList.remove("is-scrolling"), 900);
-  }
-  window.addEventListener("scroll", flashScrollbar, { passive: true, capture: true });
 
   document.addEventListener("click", async (e) => {
     if (e.target.closest("[data-nav]")) closeNav();

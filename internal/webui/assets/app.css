@@ -101,39 +101,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 ::selection { background: rgba(52, 104, 245, .2); }
 
 /* ---------------------------------------------------------------- scrollbars */
-/* 管理端以 iframe 形式嵌在飞牛桌面里，系统默认滚动条又宽又深，和卡片式界面
-   格格不入。这里统一成细滚动条：透明轨道 + 半透明圆角滑块。
-   滑块默认完全隐藏，只有在滚动时（html.is-scrolling）才淡出显示，静止 0.9s
-   后自动收回，悬停滑块时也会显示，方便拖动。
-   Firefox 用标准属性，WebKit/Blink 用伪元素；分开写是为了避免 Chromium
-   因为设置了 scrollbar-color 而忽略圆角伪元素样式。 */
+/* 管理端嵌在飞牛桌面 iframe 里，滚动条会占位，导致内容无法真正贴到左右边缘。
+   这里彻底隐藏滚动条，但仍可用滚轮、触控和键盘正常滚动。
+   Firefox 用标准属性，WebKit/Blink 用伪元素。 */
 @supports (-moz-appearance: none) {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-  }
-  html.is-scrolling * {
-    scrollbar-color: color-mix(in srgb, var(--text-3) 38%, transparent) transparent;
-  }
+  * { scrollbar-width: none; }
 }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 999px;
-  /* 透明边框让滑块看起来更细，同时保留 8px 的可点区域。 */
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-html.is-scrolling ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text-3) 38%, transparent);
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--text-3) 62%, transparent);
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
 /* ---------------------------------------------------------------- boot */
 .boot {
