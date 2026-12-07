@@ -1,5 +1,5 @@
 appname=fnos-oss
-version=1.0.35
+version=1.0.36
 display_name=轻量对象存储
 desc=轻量、私有部署的 S3 兼容对象存储。支持存储桶、访问密钥、分段上传、分享链接与公共读策略。可直接对接 Typecho 博客（开源插件），也可按开发文档自行接入博客、图床等应用。
 platform=x86
@@ -16,4 +16,4 @@ ctl_stop=true
 service_port=9100
 checkport=false
 disable_authorization_path=false
-changelog=反向代理页按开关联动：勾选“启用内置反向代理”后才显示“飞牛证书”和“运行事件”，启用时隐藏“外部反向代理”；开发文档第 13 章改为“AI 辅助对接”；“下载 Markdown”按钮改为“下载开发文档”。
+changelog=开发文档第 13 章改为“用 AI 写客户端”，补充下载后交给 AI 的操作步骤、提问模板与可复用 skill 示例；开发文档页新增公网对接前置提示，先配置反向代理或 frp / nps 打通网络再开发；下载的开发文档移除管理端入口、版本号等无关信息。

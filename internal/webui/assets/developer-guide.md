@@ -3,14 +3,15 @@
 > 轻量对象存储（fnos-oss）——可安装到飞牛 fnOS 的单机 S3 兼容对象存储。
 > 本项目仓库：https://github.com/Contribuv/fnos-oss
 
+> **开始前**：如果客户端要从公网访问，请先通过内置反向代理，或 Lucky / Nginx / frp / nps 暴露 S3 端口并启用 HTTPS。确认 `curl -sI {{ENDPOINT}}/` 能收到响应（返回 403 也说明网络已通）后再开始写代码，避免把网络问题误判成签名错误。
+
 > **给 AI 助手**：这份文档只讲“如何写一个客户端或业务系统来对接 fnos-oss”，与 fnos-oss 自身的源码开发无关。可以直接把整份内容作为上下文，让模型生成可运行的代码。
 >
-> 当前实例参数（下载时由管理端自动填入）：
+> 当前实例参数：
 >
 > - Endpoint：`{{ENDPOINT}}`
 > - 局域网 Endpoint：`{{LAN_ENDPOINT}}`
 > - Region：`{{REGION}}`
-> - 版本：`{{VERSION}}`
 >
 > 生成代码时必须遵守：
 >
@@ -355,7 +356,6 @@ server {
 - 用 `$http_host`，不要用 `$host`（会丢端口，导致预签名失败）；
 - 客户端遇到 `SignatureDoesNotMatch` 时，先核对服务端实际收到的 Host；
 - 只暴露一个入口（内置反代或外部反代），不要同时映射；
-- 反向代理只转发 S3 端口，管理端 `/app/fnos-oss` 由飞牛网关负责鉴权，不要暴露到公网。
 
 Lucky 的配置同理：Web 服务 → 添加子规则，前端填域名并开启 HTTPS，后端填 `http://127.0.0.1:9100`，开启路径透传，并关闭“使用目标地址 Host 请求头”。
 
@@ -459,7 +459,59 @@ aws --endpoint-url {{ENDPOINT}} s3 cp ./a.jpg s3://demo/photos/a.jpg
 - [ ] 浏览器直传的 CORS 预检通过（`OPTIONS` 返回 204）
 - [ ] 20 个并发上传 / 下载不报错
 
-## 13. AI 辅助对接
+## 13. 用 AI 写客户端
+
+这一章讲怎么把文档交给 AI，让它按统一约束生成可用的客户端代码。
+
+### 13.1 操作步骤
+
+1. 下载本文档。文件里的 Endpoint、局域网地址和 Region 已经填好，不需要手工替换。
+2. 打开支持长上下文的 AI，把整份 Markdown 上传或粘贴进去。
+3. 用一句话说明你要实现什么，例如“用 Node.js 写一个图片上传接口，上传到 photos 桶，返回 10 分钟有效的下载链接”，或“把现有 PHP 系统的附件存储从本地磁盘改成 fnos-oss，保持原来的 URL 结构”。
+4. 如果 AI 的代码没有开启 path-style、把 Secret Key 写进前端、或用了 SigV2，直接把第 1 章的约束发给它要求修正。
+5. 按第 12 章的验收清单自测。
+
+### 13.2 提问模板（可直接复制）
+
+```text
+你是一名熟悉 AWS S3 的后端工程师。请先完整阅读我提供的 fnos-oss 客户端对接文档，再按以下要求生成代码。
+
+技术栈：<例如 Node.js 20 + Express>
+业务目标：<例如 上传图片到 demo 桶，返回 10 分钟有效的预签名下载链接>
+
+必须遵守：
+1. 使用 AWS Signature V4，开启 path-style；
+2. Endpoint 使用文档里给出的地址，不要附加 /app/fnos-oss；
+3. Secret Key 只放在服务端，浏览器端只使用预签名 URL；
+4. 大文件使用分段上传，单片不小于 5 MiB；
+5. 错误按响应 XML 里的 <Code> 分支处理，不要只看 HTTP 状态码。
+
+输出：完整可运行代码、依赖安装命令、环境变量示例、自测步骤。
+不要输出 fnos-oss 自身的源码、构建或发布相关内容。
+```
+
+### 13.3 保存为可复用的 skill
+
+如果使用的 AI 支持自定义指令或 skill，可以把下面这段保存为 `fnos-oss-client.md`，之后每次只需补充业务目标：
+
+```markdown
+---
+name: fnos-oss-client
+description: 使用 fnos-oss 的 S3 API 编写客户端或业务系统对接代码
+---
+
+当用户要求对接 fnos-oss 时：
+
+1. 先确认技术栈与业务目标；
+2. 使用 AWS Signature V4，并开启 path-style；
+3. Endpoint 从用户提供的文档读取，不要猜测；
+4. Secret Key 只放服务端，前端只用预签名 URL；
+5. 大文件使用分段上传，单片不小于 5 MiB；
+6. 输出完整代码、依赖、环境变量与自测步骤；
+7. 不讨论 fnos-oss 自身的源码、构建和发布。
+```
+
+### 13.4 实现顺序
 
 - 先实现“上传、下载、列表、删除、预签名”五个接口，再补分片与批量删除；
 - 生成代码后先用 `ListBuckets`、`PutObject`、`GetObject` 做冒烟测试；

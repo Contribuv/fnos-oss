@@ -2096,7 +2096,6 @@ sudo systemctl status frpc`)}
       LAN_ENDPOINT: trim(network.endpoint || ov.endpoint),
       REGION: ov.region || network.region || "us-east-1",
       VERSION: (state.session && state.session.version) || ov.version || "",
-      ADMIN_URL: location.origin + (network.gatewayPrefix || "/app/fnos-oss") + "/",
     };
   }
 
@@ -2253,11 +2252,14 @@ sudo systemctl status frpc`)}
     const toc = guideToc(md);
     page(`
       <div class="page-head">
-        <div><h1>开发文档</h1><p>客户端如何用 S3 API 对接本服务 · 下载的开发文档已填入当前地址，可直接交给 AI 生成代码</p></div>
+        <div><h1>开发文档</h1><p>客户端如何用 S3 API 对接本服务 · 下载后发给 AI，说明要实现的功能即可生成代码</p></div>
         <div class="head-actions">
           <a class="btn" href="#/guide">${icon("info")}使用说明</a>
-          <button class="btn btn-primary" data-act="download-guide" title="自动填入当前 Endpoint / Region，可直接交给 AI 生成对接代码">${icon("download")}下载开发文档</button>
+          <button class="btn btn-primary" data-act="download-guide" title="下载后发给 AI，并告诉它要实现什么功能">${icon("download")}下载开发文档</button>
         </div>
+      </div>
+      <div class="callout" style="margin-bottom:16px">
+        公网对接前，先在「反向代理」启用内置 HTTPS，或用 Lucky / Nginx / frp / nps 暴露 S3 端口；确认客户端能连通后再开始写代码，避免把网络问题误判成签名错误。
       </div>
       <div class="guide-layout">
         ${outlineToc(toc, "doc-jump", "doc")}
@@ -2289,7 +2291,7 @@ sudo systemctl status frpc`)}
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    toast("已下载开发文档，可直接交给 AI 使用", "ok");
+    toast("已下载开发文档，发给 AI 并说明要实现的功能即可", "ok");
   }
 
   // ------------------------------------------------------------- cases
