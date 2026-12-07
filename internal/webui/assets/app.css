@@ -102,22 +102,31 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------------------------------------------------------------- scrollbars */
 /* 管理端以 iframe 形式嵌在飞牛桌面里，系统默认滚动条又宽又深，和卡片式界面
-   格格不入。这里统一成细滚动条：透明轨道 + 半透明圆角滑块，悬停时加深。
+   格格不入。这里统一成细滚动条：透明轨道 + 半透明圆角滑块。
+   滑块默认完全隐藏，只有在滚动时（html.is-scrolling）才淡出显示，静止 0.9s
+   后自动收回，悬停滑块时也会显示，方便拖动。
    Firefox 用标准属性，WebKit/Blink 用伪元素；分开写是为了避免 Chromium
    因为设置了 scrollbar-color 而忽略圆角伪元素样式。 */
 @supports (-moz-appearance: none) {
   * {
     scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  html.is-scrolling * {
     scrollbar-color: color-mix(in srgb, var(--text-3) 38%, transparent) transparent;
   }
 }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text-3) 38%, transparent);
+  background: transparent;
   border-radius: 999px;
   /* 透明边框让滑块看起来更细，同时保留 8px 的可点区域。 */
   border: 2px solid transparent;
+  background-clip: padding-box;
+}
+html.is-scrolling ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-3) 38%, transparent);
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -276,8 +285,13 @@ body.nav-lock { overflow: hidden; }
    below the min-content width of its items, so a long unbreakable line inside a
    card used to push the whole page wider than the phone viewport. */
 .stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
-.grid2 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
-.grid2-even { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.grid2-even { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+/* 并排卡片等高：卡片自身纵向排列，body 撑满剩余高度，避免一侧短一截显得参差。 */
+.grid2 > .card,
+.grid2-even > .card { display: flex; flex-direction: column; }
+.grid2 > .card > .card-body,
+.grid2-even > .card > .card-body { flex: 1; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px 16px; box-shadow: var(--shadow-sm); position: relative; overflow: hidden; }
@@ -382,6 +396,8 @@ body.nav-lock { overflow: hidden; }
 .kv .k svg { width: 14px; height: 14px; opacity: .6; }
 .kv .v { text-align: right; min-width: 0; font-size: 12.5px; display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .kv .v code, .kv .v .mono { min-width: 0; overflow-wrap: anywhere; }
+/* 只读参数行没有复制按钮，用等宽占位让数值与带按钮的行保持同一条右对齐线。 */
+.kv .v .v-gap { width: 30px; height: 30px; flex: none; }
 .progress { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .progress > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), #6f97ff); }
 .legend { display: flex; justify-content: space-between; color: var(--text-3); font-size: 11.5px; margin-top: 8px; }
@@ -631,6 +647,41 @@ body.nav-lock { overflow: hidden; }
 .docs-main code.mono { font-size: 11.5px; background: var(--surface-3); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
 .help-body code, .field .help code { overflow-wrap: anywhere; }
 
+/* 开发文档由 Markdown 渲染：补齐章节、引用与验收清单的样式。 */
+.docs-main > .docs-title { display: none; }
+.docs-main > p { margin: 0 0 10px; color: var(--text-2); font-size: 12.8px; line-height: 1.8; }
+.docs-main > p:last-child { margin-bottom: 0; }
+.docs-h2 {
+  display: flex; align-items: baseline; gap: 9px;
+  margin: 30px 0 12px; padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 16.5px; font-weight: 650; color: var(--text); letter-spacing: -.01em;
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+}
+.docs-h2:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+.docs-h2-num { font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.docs-h3 { margin: 20px 0 7px; font-size: 14px; font-weight: 650; color: var(--text); }
+.docs-h4 { margin: 16px 0 6px; }
+.docs-quote {
+  margin: 12px 0 14px; padding: 11px 15px;
+  border-left: 3px solid var(--primary); border-radius: 0 8px 8px 0;
+  background: var(--primary-soft); color: var(--text-2);
+  font-size: 12.5px; line-height: 1.8;
+}
+.docs-quote > p { margin: 0 0 8px; }
+.docs-quote > p:last-child { margin-bottom: 0; }
+.docs-quote .docs-list, .docs-quote .docs-steps { margin-top: 6px; }
+.docs-table-wrap { margin: 10px 0 14px; }
+.docs-table-wrap .table { font-size: 12.5px; }
+.doc-check { list-style: none; display: flex; align-items: flex-start; gap: 8px; margin-left: -20px; }
+.doc-box {
+  flex: none; width: 15px; height: 15px; margin-top: 3px;
+  border: 1px solid var(--border-strong); border-radius: 4px;
+  font-size: 10px; line-height: 13px; text-align: center; color: #fff;
+}
+.doc-check.done .doc-box { background: var(--ok); border-color: var(--ok); }
+.doc-check.done { color: var(--text-3); }
+
 /* Beginner guide page: sticky outline on the left, numbered cards on the right. */
 .guide-layout { display: grid; grid-template-columns: 206px minmax(0, 1fr); gap: 18px; align-items: start; }
 .guide-toc {
@@ -805,6 +856,7 @@ body.nav-lock { overflow: hidden; }
   .card-head { flex-wrap: wrap; }
   .kv .row { flex-direction: column; align-items: flex-start; gap: 3px; }
   .kv .v { justify-content: flex-start; text-align: left; }
+  .kv .v .v-gap { display: none; }
   .hide-sm { display: none !important; }
   /* 访问日志在手机上不再横向滚动：隐藏耗时列，请求路径换行完整显示。 */
   .activity-table { table-layout: auto; }

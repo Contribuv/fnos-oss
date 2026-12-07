@@ -322,15 +322,15 @@
       ["overview", "概览", "overview"],
       ["buckets", "存储桶", "bucket"],
       ["keys", "访问密钥", "key"],
-      ["connect", "连接配置", "plug"],
     ];
     const nav2 = [
-      ["network", "网络安全", "shield"],
+      ["connect", "连接配置", "plug"],
       ["proxy", "反向代理", "link"],
+      ["network", "网络安全", "shield"],
       ["settings", "通用设置", "settings"],
       ["guide", "使用说明", "info"],
       ["docs", "开发文档", "book"],
-      ["docs?section=client", "对接案例", "plug"],
+      ["cases", "对接案例", "plug"],
       ["feedback", "意见反馈", "feedback"],
     ];
     const item = ([r, label, ic]) =>
@@ -348,8 +348,10 @@
         <nav class="nav">
           <div class="nav-label">存储管理</div>
           ${nav.map(item).join("")}
+          <div class="nav-label">连接与网络</div>
+          ${nav2.slice(0, 3).map(item).join("")}
           <div class="nav-label">系统</div>
-          ${nav2.map(item).join("")}
+          ${nav2.slice(3).map(item).join("")}
         </nav>
         <div class="side-foot">
           <div class="side-status">
@@ -392,14 +394,8 @@
   }
 
   function updateNav() {
-    // “对接案例”和“开发文档”都指向 #/docs，用 section 参数区分高亮。
-    const onCases = state.route === "docs" && /[?&]section=client/.test(location.hash);
     app.querySelectorAll("[data-nav]").forEach((el) => {
-      const nav = el.dataset.nav || "";
-      const on = nav === "docs?section=client"
-        ? onCases
-        : nav === state.route && !(nav === "docs" && onCases);
-      el.classList.toggle("active", on);
+      el.classList.toggle("active", el.dataset.nav === state.route);
     });
   }
 
@@ -424,7 +420,7 @@
   function setCrumb(extra) {
     const labels = {
       overview: "概览", buckets: "存储桶", keys: "访问密钥",
-      connect: "连接配置", network: "网络安全", proxy: "反向代理", settings: "通用设置", guide: "使用说明", docs: "开发文档",
+      connect: "连接配置", network: "网络安全", proxy: "反向代理", settings: "通用设置", guide: "使用说明", docs: "开发文档", cases: "对接案例",
     };
     const crumb = document.getElementById("crumb");
     if (!crumb) return;
@@ -895,7 +891,7 @@ TLS             局域网 http，公网请使用 https 反代`,
         <div class="head-actions"><button class="btn" data-act="copy" data-copy="${esc(snippetText(snippets[state.connectTab]))}">${icon("copy")}复制当前示例</button></div>
       </div>
       ${!enabled.length ? `<div class="banner warn" style="margin-bottom:16px"><div class="b-icon">${icon("alert")}</div><div class="b-body"><b>没有启用的访问密钥</b><p>示例中的密钥为占位符。请先到“访问密钥”页面创建并启用一对密钥。</p><div class="b-actions"><a class="btn btn-sm" href="#/keys">前往访问密钥</a></div></div></div>` : ""}
-      ${ov.publicEndpoint ? "" : `<div class="banner info" style="margin-bottom:16px"><div class="b-icon">${icon("network")}</div><div class="b-body"><b>当前显示局域网地址</b><p>未配置公网 / 反向代理地址，Endpoint 使用本机局域网 IP 与 S3 端口，仅支持 HTTP。需要公网访问时，可直接在“反向代理”启用内置 HTTPS；也可以先用 Lucky / Nginx 反代，再到“通用设置”填写反代地址。</p><div class="b-actions"><a class="btn btn-sm" href="#/proxy">启用内置反代</a><a class="btn btn-sm" href="#/network">查看反代方案</a><a class="btn btn-sm btn-ghost" href="#/settings">去通用设置</a></div></div></div>`}
+      ${ov.publicEndpoint ? "" : `<div class="banner info" style="margin-bottom:16px"><div class="b-icon">${icon("network")}</div><div class="b-body"><b>当前使用局域网地址</b><p>还没有配置公网 / 反向代理地址，Endpoint 是本机局域网 IP 与 S3 端口，仅支持 HTTP。</p><div class="b-actions"><a class="btn btn-sm" href="#/proxy">配置内置 HTTPS</a><a class="btn btn-sm btn-ghost" href="#/network">网络安全</a></div></div></div>`}
       <div class="stack">
         <div class="grid2-even">
           <div class="card"><div class="card-head"><h2>连接参数</h2><span class="badge primary">Path style</span></div><div class="card-body">
@@ -905,16 +901,15 @@ TLS             局域网 http，公网请使用 https 反代`,
               ? copyRow("Access Key", k.accessKey, "key")
               : `<div class="kv"><div class="row"><span class="k">${icon("key")}Access Key</span><span class="v dim">尚未创建</span></div></div>`}
             <div class="kv" style="margin-top:4px">
-              <div class="row"><span class="k">${icon("shield")}签名版本</span><span class="v">AWS Signature V4</span></div>
-              <div class="row"><span class="k">${icon("link")}寻址方式</span><span class="v">Path style（必须）</span></div>
-              <div class="row"><span class="k">${icon("network")}传输加密</span><span class="v">${endpoint.startsWith("https") ? '<span class="badge ok">HTTPS</span>' : '<span class="badge warn">HTTP（仅建议局域网）</span>'}</span></div>
+              <div class="row"><span class="k">${icon("shield")}签名版本</span><span class="v">AWS Signature V4<span class="v-gap" aria-hidden="true"></span></span></div>
+              <div class="row"><span class="k">${icon("link")}寻址方式</span><span class="v">Path style（必须）<span class="v-gap" aria-hidden="true"></span></span></div>
+              <div class="row"><span class="k">${icon("network")}传输加密</span><span class="v">${endpoint.startsWith("https") ? '<span class="badge ok">HTTPS</span>' : '<span class="badge warn">HTTP（仅建议局域网）</span>'}<span class="v-gap" aria-hidden="true"></span></span></div>
             </div>
           </div></div>
           <div class="card"><div class="card-head"><h2>填写提示</h2></div><div class="card-body">
             <div class="steps">
               <div class="step"><div><b>开启路径风格寻址</b><p>不同客户端的名称不同：Force path style、Path-style access、Use path style 等。</p></div></div>
               <div class="step"><div><b>Region 使用 ${esc(region)}</b><p>本服务不校验区域，但多数客户端要求填写，建议保持默认。</p></div></div>
-              <div class="step"><div><b>公网请使用 HTTPS</b><p>优先在“反向代理”启用内置 HTTPS；使用 Lucky / Nginx 时反代到本机 TCP 端口。不要在路由器直接映射明文端口。</p></div></div>
               <div class="step"><div><b>先创建存储桶</b><p>S3 客户端通常不会自动建桶，请先在“存储桶”页面创建。</p></div></div>
             </div>
           </div></div>
@@ -1188,7 +1183,7 @@ TLS             局域网 http，公网请使用 https 反代`,
             <div class="field">
               <span class="field-label">自动接管的公网地址</span>
               <div class="auto-address"><span class="mono" id="proxy-endpoint-preview">${esc(preview)}</span><span class="badge primary">${draft.enabled ? "已自动接管" : "启用后生效"}</span></div>
-              <div class="help">启用后「公网 / 反向代理地址」会自动使用该地址，无需在通用设置页手填。</div>
+              <div class="help">启用后「公网 / 反向代理地址」会自动使用该地址，无需在外部反向代理处手填。</div>
             </div>
             <div class="callout" style="margin-top:14px">端口、证书或开关变更后需要重启应用才会重新监听；保存后按提示重启。</div>
           </div>
@@ -1212,9 +1207,18 @@ TLS             局域网 http，公网请使用 https 反代`,
           <div class="card-head"><h2>外部反向代理</h2><span class="badge">可选</span></div>
           <div class="card-body">
             <p class="muted tiny" style="margin-top:0">也可以继续使用 Lucky / Nginx 等外部工具。关键只有两点：Host 原样透传、请求体不设上限。</p>
-            <div class="b-actions">
+            <div class="field" style="max-width:520px">
+              <span class="field-label">公网 / 反向代理地址</span>
+              ${draft.enabled
+                ? `<div class="auto-address"><span class="mono">${esc(settings.publicEndpoint || "—")}</span><span class="badge primary">内置反代接管</span></div>
+                   <div class="help">已启用内置反向代理，分享链接会自动使用上方证书域名与 HTTPS 端口。</div>`
+                : `<input class="input" id="public-endpoint" placeholder="https://s3.example.com" value="${esc(settings.publicEndpoint || "")}">
+                   <div class="help">用于页面展示和生成分享链接。留空时显示本机局域网 IP 与 S3 端口（仅 HTTP）；使用 Lucky / Nginx 时填写对应的 HTTPS 地址。</div>
+                   ${settings.publicEndpoint ? "" : `<div class="tiny dim" style="margin-top:6px">当前展示地址：<code class="mono">${esc(network.endpoint || "")}</code></div>`}`}
+            </div>
+            <div class="b-actions" style="margin-top:14px">
+              ${draft.enabled ? "" : `<button class="btn btn-primary" data-act="save-settings">${icon("check")}保存公网地址</button>`}
               <button class="btn" data-act="proxy-help">${icon("book")}查看配置教程</button>
-              <a class="btn btn-ghost" href="#/settings">${icon("settings")}去通用设置填地址</a>
             </div>
             <div class="callout" style="margin-top:14px">响应头 <code class="mono">X-Debug-Host</code> 会返回服务端实际收到的 Host。预签名链接报 <code class="mono">SignatureDoesNotMatch</code> 时，先核对它是否与访问域名一致。</div>
           </div>
@@ -1249,10 +1253,11 @@ TLS             局域网 http，公网请使用 https 反代`,
     const changed = enabled !== !!prev.proxyEnabled ||
       port !== (Number(prev.proxyPort) || 9443) ||
       certDomain !== (prev.proxyCertDomain || "");
-    await api("/api/settings", {
-      method: "PATCH",
-      body: { proxyEnabled: enabled, proxyPort: port, proxyCertDomain: certDomain },
-    });
+    const body = { proxyEnabled: enabled, proxyPort: port, proxyCertDomain: certDomain };
+    // 外部反向代理地址和代理开关在同一页，一起保存，避免只改一半。
+    const epInput = document.getElementById("public-endpoint");
+    if (epInput) body.publicEndpoint = epInput.value.trim();
+    await api("/api/settings", { method: "PATCH", body });
     toast(changed ? "反向代理设置已保存，重启应用后生效" : "设置已保存", "ok");
     state.settings = null;
     await route();
@@ -1270,45 +1275,19 @@ TLS             局域网 http，公网请使用 https 反代`,
     const network = data.network || {};
     page(`
       <div class="page-head">
-        <div><h1>通用设置</h1><p>管理连接地址、跨域策略、上传限制、备份与界面外观。</p></div>
+        <div><h1>通用设置</h1><p>跨域策略、上传限制、备份恢复与界面外观。</p></div>
         <div class="head-actions"><button class="btn btn-primary" data-act="save-settings">${icon("check")}保存设置</button></div>
       </div>
       <div class="stack">
         <div class="card">
-          <div class="card-head"><h2>连接与地址</h2><span class="badge">保存后生效</span></div>
+          <div class="card-head"><h2>跨域与上传限制</h2><span class="badge">保存后生效</span></div>
           <div class="card-body">
             <div class="grid2-even">
-              <div class="kv">
-                <div class="row"><span class="k">S3 TCP 端口</span><span class="v"><b class="mono">${esc(network.port)}</b><a class="btn btn-sm btn-ghost" href="#/network">修改说明</a></span></div>
-                <div class="row"><span class="k">区域 Region</span><span class="v mono">${esc(network.region)}</span></div>
-                <div class="row"><span class="k">网关前缀</span><span class="v mono">${esc(network.gatewayPrefix)}</span></div>
-              </div>
-              <div class="field">
-                <span class="field-label">公网 / 反向代理地址</span>
-                ${state.settings.proxyEnabled
-                  ? `<div class="auto-address"><span class="mono">${esc(state.settings.publicEndpoint || "—")}</span><span class="badge primary">内置反代接管</span></div>
-                     <div class="help">已启用内置反向代理，分享链接会自动使用证书域名与 HTTPS 端口。修改请前往 <a href="#/proxy">反向代理</a>。</div>`
-                  : `<input class="input" id="public-endpoint" placeholder="https://s3.example.com" value="${esc(state.settings.publicEndpoint || "")}">
-                     <div class="help">用于页面展示和生成分享链接。留空时显示本机局域网 IP 与 S3 端口（仅 HTTP）；启用内置反代会自动填写，使用 Lucky / Nginx 时请填写对应的 HTTPS 地址。</div>
-                     ${state.settings.publicEndpoint ? "" : `<div class="tiny dim" style="margin-top:6px">当前展示地址：<code class="mono">${esc(network.endpoint || "")}</code></div>`}`}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="grid2-even">
-          <div class="card">
-            <div class="card-head"><h2>跨域 CORS</h2><span class="badge">浏览器直传</span></div>
-            <div class="card-body">
               <div class="field">
                 <label for="cors-origins">允许的来源（每行一个）</label>
                 <textarea class="textarea" id="cors-origins" placeholder="*">${esc((state.settings.corsOrigins || []).join("\n"))}</textarea>
                 <div class="help">用于浏览器直传 / 直读对象。生产环境建议填写具体域名，不要使用 *。</div>
               </div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>上传限制</h2></div>
-            <div class="card-body">
               <div class="field">
                 <label for="max-upload">单对象最大大小（MB）</label>
                 <input class="input" id="max-upload" type="number" min="0" step="1" value="${state.settings.maxUploadSize ? Math.round(state.settings.maxUploadSize / (1024 * 1024)) : 0}">
@@ -1374,6 +1353,7 @@ TLS             局域网 http，公网请使用 https 反代`,
             </div>
             <div class="divider"></div>
             <div class="muted tiny">管理端通过飞牛统一网关访问，不额外占用 TCP 端口；S3 数据端口仅用于兼容 S3 协议的客户端。卸载应用前请备份应用数据卷。</div>
+            <div class="help" style="margin-top:10px">连接地址与 S3 端口见 <a href="#/connect">连接配置</a>；公网入口与外部反代地址见 <a href="#/proxy">反向代理</a>；端口修改与上线检查见 <a href="#/network">网络安全</a>。</div>
           </div>
         </div>
         <div class="b-actions" style="justify-content:flex-end;padding-top:2px">
@@ -1483,7 +1463,7 @@ TLS             局域网 http，公网请使用 https 反代`,
     }
   }
 
-  // 侧栏“对接案例”跳转到开发文档里的客户端案例章节。
+  // 开发文档支持 #/docs?section=xxx 直接定位到指定章节（旧链接仍然可用）。
   function scrollToDocSection(id) {
     const target = document.getElementById(`doc-${id}`);
     if (!target) return;
@@ -1634,7 +1614,7 @@ aws --endpoint-url http://NAS-IP:${port} s3 cp ./photo.jpg s3://test-bucket/phot
 # 能返回响应头就说明 HTTPS、端口、Host 都通了；403 是未签名请求的正常结果`)}
           <h4 class="guide-sub">启用后会发生什么</h4>
           <ul class="docs-list">
-            <li>「通用设置 → 公网 / 反向代理地址」会自动变成 <code class="mono">https://证书域名:9443</code>，变成只读，不需要手填。</li>
+            <li>「反向代理 → 外部反向代理 → 公网 / 反向代理地址」会自动变成 <code class="mono">https://证书域名:9443</code>，变成只读，不需要手填。</li>
             <li>网页里的分享链接、预签名下载链接会自动使用 HTTPS 域名，复制出去就能直接访问。</li>
             <li>局域网客户端仍可继续用 <code class="mono">http://NAS-IP:${port}</code>，两个入口可以并存。</li>
             <li>「反向代理 → 运行事件」会记录入口启动、证书加载与监听故障，可用来确认 HTTPS 入口是否正常。</li>
@@ -1663,7 +1643,7 @@ aws --endpoint-url http://NAS-IP:${port} s3 cp ./photo.jpg s3://test-bucket/phot
             <li>关闭“使用目标地址 Host 请求头”（不同版本叫法略有差异）。</li>
             <li>自定义 Nginx 配置里加入 <code class="mono">proxy_set_header Host $http_host;</code>。</li>
             <li>请求体上限设为 0（不限制），读写超时调到 3600 秒。</li>
-            <li>保存后，在“通用设置 → 公网 / 反向代理地址”填 <code class="mono">https://s3.example.com</code>（端口不是 443 时带上端口）。</li>
+            <li>保存后，在“反向代理 → 外部反向代理 → 公网 / 反向代理地址”填 <code class="mono">https://s3.example.com</code>（端口不是 443 时带上端口）。</li>
           </ol>
           <h4 class="guide-sub">Nginx 配置示例</h4>
           ${code(`server {
@@ -1801,9 +1781,9 @@ sudo systemctl status frpc`)}
           <ul class="docs-list">
             <li><b>有公网 IP：</b>路由器映射 9443 → NAS 9443，启用内置反代，结束。</li>
             <li><b>无公网 IP：</b>NAS 启用内置反代，frpc 把 9443 → 公网服务器 9443，结束。</li>
-            <li><b>无公网 IP，且必须用 443 域名访问：</b>公网服务器装 Nginx / Lucky，frp 把 NAS 的 ${port} 穿透到服务器本地 19100，再由 Nginx 反代并配置证书，最后在通用设置填 <code class="mono">https://s3.example.com</code>。</li>
+            <li><b>无公网 IP，且必须用 443 域名访问：</b>公网服务器装 Nginx / Lucky，frp 把 NAS 的 ${port} 穿透到服务器本地 19100，再由 Nginx 反代并配置证书，最后在「反向代理 → 外部反向代理」填 <code class="mono">https://s3.example.com</code>。</li>
           </ul>
-          <div class="callout" style="margin-top:12px">无论选哪种，最终只保留一个客户端入口。切换方案时先在「通用设置」确认“公网 / 反向代理地址”与新入口一致，再更新客户端的 Endpoint。</div>
+          <div class="callout" style="margin-top:12px">无论选哪种，最终只保留一个客户端入口。切换方案时先在「反向代理 → 外部反向代理」确认“公网 / 反向代理地址”与新入口一致，再更新客户端的 Endpoint。</div>
         `,
       },
       {
@@ -1816,7 +1796,7 @@ sudo systemctl status frpc`)}
             <li><b>公网必须 HTTPS。</b>HTTP 会让 Secret Key、对象内容和签名全部明文传输。</li>
             <li><b>密钥分开。</b>每台设备一对 Access Key，丢失时只停用那一对；Secret Key 不截图、不进聊天记录。</li>
             <li><b>CORS 不要长期用 *。</b>浏览器直传时在「通用设置」填写具体站点域名。</li>
-            <li><b>限制上传大小。</b>按业务在「通用设置 → 上传限制」设置单对象上限，避免磁盘被意外占满。</li>
+            <li><b>限制上传大小。</b>按业务在「通用设置 → 跨域与上传限制」设置单对象上限，避免磁盘被意外占满。</li>
             <li><b>管理端不进反代。</b>只转发 S3 端口，<code class="mono">/app/fnos-oss</code> 由飞牛网关负责鉴权。</li>
             <li><b>定期备份。</b>「通用设置 → 备份与恢复」导出 <code class="mono">.tar.gz</code>；绑定飞牛文件夹的桶要单独备份目录。</li>
             <li><b>看日志。</b>分享链接异常、客户端 403 时先看“运行日志”或意见反馈页的诊断信息，再改配置。</li>
@@ -1835,7 +1815,7 @@ sudo systemctl status frpc`)}
             <p><b>连接被拒绝 / 超时</b>按顺序检查：服务是否运行 → 端口 ${port} 是否被改过 → 飞牛防火墙 → 路由器映射 → 运营商是否封锁端口。局域网先通，再查公网。</p>
             <p><b>大文件上传 413 或中途断开</b>反向代理的请求体上限或超时太小。Nginx 设 <code class="mono">client_max_body_size 0</code>、<code class="mono">proxy_read_timeout 3600s</code>，并关闭请求缓冲。</p>
             <p><b>浏览器提示证书不受信任</b>证书域名与访问域名不一致、证书链不完整或证书已过期。回飞牛证书管理检查，并在内置反代页重新选择证书后重启。</p>
-            <p><b>分享链接还是局域网地址</b>没有启用内置反代，也没有在通用设置填写公网地址。二选一配置后刷新页面。</p>
+            <p><b>分享链接还是局域网地址</b>没有启用内置反代，也没有在「反向代理 → 外部反向代理」填写公网地址。二选一配置后刷新页面。</p>
             <p><b>启用内置反代后公网地址不能编辑</b>这是正常行为，地址由证书域名与 HTTPS 端口自动生成。要手填地址，先关闭内置反代。</p>
             <p><b>frp / nps 显示在线但打不开</b>检查远端端口与内置反代端口是否一致、云安全组是否放行、域名是否解析到公网服务器、证书是否包含该域名。</p>
             <p><b>管理端打不开或提示需要飞牛管理员</b>管理端只接受飞牛网关注入的登录态，不能通过 S3 端口或反代域名访问，请从飞牛桌面图标进入。</p>
@@ -1852,7 +1832,7 @@ sudo systemctl status frpc`)}
           <ul class="docs-list">
             <li>${link("connect", "连接配置")}：按当前地址生成 AWS CLI、rclone、S3 Browser 示例。</li>
             <li>${link("proxy", "反向代理")}：启用内置 HTTPS 入口、选择飞牛证书、查看外部反代教程。</li>
-            <li>${link("settings", "通用设置")}：公网地址、CORS、上传限制、备份恢复与外观。</li>
+            <li>${link("settings", "通用设置")}：CORS、上传限制、备份恢复与界面外观。</li>
             <li>${link("network", "网络安全")}：端口、访问路径与公网暴露前的安全检查。</li>
           </ul>
           <div class="b-actions" style="margin-top:14px">
@@ -2088,334 +2068,274 @@ sudo systemctl status frpc`)}
 
   // Built-in documentation: connection recipes, hardening guidance and
   // troubleshooting, so the console stays useful on an offline NAS.
-  async function renderDocs() {
-    page("");
-    const ov = state.overview || await api("/api/overview");
-    state.overview = ov;
-    const port = ov.port || 9100;
-    const endpoint = String(ov.publicEndpoint || ov.endpoint || `http://<NAS-IP>:${port}`).replace(/\/+$/, "");
-    const region = ov.region || "us-east-1";
-    const dataDir = ov.dataDir || "${TRIM_PKGVAR}/data";
-    const code = (body) => `<div class="code-block"><button class="btn btn-sm btn-copy" data-act="copy" data-copy="${esc(body)}">${icon("copy")}复制</button><pre>${esc(body)}</pre></div>`;
-    const docs = [
-      {
-        id: "start",
-        title: "快速开始",
-        body: `
-          <h4>快速开始</h4>
-          <p>单机部署的 S3 兼容对象存储：管理端挂在飞牛统一网关内，S3 API 使用独立 TCP 端口 <b>${port}</b>。</p>
-          <ol class="docs-steps">
-            <li><b>确认服务在运行。</b>左侧状态卡显示“运行中”，端口可在“网络安全 → 端口修改”中查看和变更。</li>
-            <li><b>准备访问密钥。</b>在“访问密钥”页面复制默认密钥，或为每个客户端单独新建。</li>
-            <li><b>配置客户端。</b>Endpoint 填 <code class="mono">${esc(endpoint)}</code>，寻址方式必须为 path style，签名使用 AWS Signature V4。</li>
-            <li><b>开始使用。</b>新建存储桶后即可上传、浏览和生成分享链接。</li>
-          </ol>
-          <p class="docs-note">管理端地址 <code class="mono">/app/fnos-oss</code> 只能通过飞牛桌面或统一网关进入；S3 端口不提供管理界面。</p>`,
-      },
-      {
-        id: "clients",
-        title: "连接客户端",
-        body: `
-          <h4>连接 S3 客户端</h4>
-          <p>所有兼容 S3 的工具都使用同一组参数：</p>
-          <div class="kv">
-            <div class="row"><span class="k">Endpoint</span><span class="v mono">${esc(endpoint)}</span></div>
-            <div class="row"><span class="k">Region</span><span class="v mono">${esc(region)}</span></div>
-            <div class="row"><span class="k">寻址方式</span><span class="v">Path style（必须）</span></div>
-            <div class="row"><span class="k">签名版本</span><span class="v">AWS Signature V4</span></div>
-            <div class="row"><span class="k">传输加密</span><span class="v">${ov.publicEndpoint ? "由反向代理提供 HTTPS" : "HTTP，仅限可信局域网"}</span></div>
-          </div>
-          <h5>rclone</h5>
-          ${code(`[fnos-oss]
-type = s3
-provider = Other
-access_key_id = <Access Key>
-secret_access_key = <Secret Key>
-endpoint = ${endpoint}
-region = ${region}
-force_path_style = true`)}
-          ${code(`rclone lsd fnos-oss:
-rclone copy ./data fnos-oss:mybucket/data
-rclone mount fnos-oss:mybucket /mnt/oss --vfs-cache-mode writes`)}
-          <h5>AWS CLI</h5>
-          ${code(`export AWS_ACCESS_KEY_ID='<Access Key>'
-export AWS_SECRET_ACCESS_KEY='<Secret Key>'
-export AWS_DEFAULT_REGION=${region}
-aws --endpoint-url ${endpoint} s3 ls
-aws --endpoint-url ${endpoint} s3 cp ./a.bin s3://mybucket/a.bin`)}
-          <p>Windows PowerShell 用 <code class="mono">$env:AWS_ACCESS_KEY_ID = "&lt;Access Key&gt;"</code> 设置同名环境变量。</p>
-          <h5>boto3</h5>
-          ${code(`from botocore.config import Config
-import boto3
+  // ------------------------------------------------------- markdown 渲染
+  // 开发文档只有一份源文件 assets/developer-guide.md：页面直接渲染它，
+  // 下载也用它，避免页面和下载内容各自维护后逐渐走偏。
+  function guideParams(ov, settingsData) {
+    const settings = (settingsData && settingsData.settings) || {};
+    const network = (settingsData && settingsData.network) || {};
+    const trim = (v) => String(v || "").replace(/\/+$/, "");
+    return {
+      ENDPOINT: trim(settings.publicEndpoint || ov.publicEndpoint || ov.endpoint),
+      LAN_ENDPOINT: trim(network.endpoint || ov.endpoint),
+      REGION: ov.region || network.region || "us-east-1",
+      VERSION: (state.session && state.session.version) || ov.version || "",
+      ADMIN_URL: location.origin + (network.gatewayPrefix || "/app/fnos-oss") + "/",
+    };
+  }
 
-s3 = boto3.client(
-    "s3",
-    endpoint_url="${endpoint}",
-    aws_access_key_id="<Access Key>",
-    aws_secret_access_key="<Secret Key>",
-    region_name="${region}",
-    config=Config(s3={"addressing_style": "path"}),
-)
-print(s3.list_buckets()["Buckets"])`)}`,
-      },
-      {
-        id: "objects",
-        title: "存储桶与分享",
-        body: `
-          <h4>存储桶、对象与分享</h4>
-          <p>存储桶名称 3–63 位，只能包含小写字母、数字、点和连字符，创建后不可重命名。</p>
-          <ul class="docs-list">
-            <li><b>私有（private）：</b>默认策略，只有携带有效签名的请求可读写。</li>
-            <li><b>公共读（public-read）：</b>匿名用户可以下载对象，但不能列出桶内容、上传或删除。</li>
-            <li><b>分享链接：</b>在对象行点击“分享”生成预签名 URL，可选下载或上传并设置有效期。链接由当前启用的密钥签名，删除对象或停用密钥后立即失效。</li>
-            <li><b>目录浏览：</b>以 <code class="mono">/</code> 作为分隔符模拟目录，支持 prefix + delimiter 前缀浏览。</li>
-            <li><b>跨域（CORS）：</b>浏览器直传或直读需要在“通用设置”配置允许来源；生产环境请填写具体域名，不要使用 <code class="mono">*</code>。</li>
-          </ul>`,
-      },
-      {
-        id: "folder",
-        title: "绑定飞牛文件夹",
-        body: `
-          <h4>把存储桶绑定到飞牛文件夹</h4>
-          <p>默认情况下对象保存在应用数据卷里，按哈希分片，文件名和对象键无关。新建存储桶时把“存储位置”改为“飞牛文件夹”，对象就会按对象键写成真实文件，可以直接在文件管理器、SMB 或其他应用里访问。</p>
-          <ol class="docs-steps">
-            <li>点击“新建存储桶”，填写桶名称。</li>
-            <li>“存储位置”选择“飞牛文件夹”，点击“选择目录”。</li>
-            <li>在系统选择器中选中目标目录并确认授权。此操作需要管理员身份，系统会把该目录的访问权限授予本应用用户。</li>
-            <li>创建后，对象键 <code class="mono">2024/a.jpg</code> 即对应 <code class="mono">目录/2024/a.jpg</code>。</li>
-          </ol>
-          <ul class="docs-list">
-            <li><b>以文件系统为准：</b>通过 SMB 或文件管理器放进去的文件，S3 立即可见，无需重建索引。</li>
-            <li><b>一个目录只能绑定一个桶：</b>重复绑定会被拒绝，避免两个桶互相覆盖文件。</li>
-            <li><b>键即路径：</b>不允许空段、<code class="mono">.</code>、<code class="mono">..</code> 段和以 <code class="mono">/</code> 结尾的键；同一路径不能既是文件又是目录，冲突时返回 <code class="mono">409 KeyConflict</code>。</li>
-            <li><b>元数据：</b>Content-Type、ETag 与自定义头仍记在 <code class="mono">meta.db</code>；文件在外部被修改后，这些记录会按大小与修改时间自动失效，Content-Type 回退为按扩展名推断。</li>
-            <li><b>删除桶不会删除目录：</b>桶目录归用户所有，删除桶只移除记录；目录非空时不允许删除桶。</li>
-            <li><b>已有桶不受影响：</b>升级前创建的桶继续使用内部存储，两种模式可以并存。</li>
-          </ul>
-          <h4>目录选择失败怎么办</h4>
-          <p>选择器依赖飞牛开放 API：应用包必须在 <code class="mono">manifest</code> 中声明 <code class="mono">micro_app=true</code>、<code class="mono">disable_authorization_path=false</code>，并在 <code class="mono">config/resource</code> 中声明 Scope <code class="mono">trim.file.sharedAccess</code>；系统需要 1.2.0401 及以上。</p>
-          <ul class="docs-list">
-            <li><b>提示“应用鉴权异常”（code 1003103）：</b>通常是安装的包没有开启授权目录。升级到 1.0.1 并在应用中心重新安装后重试。</li>
-            <li><b>提示“仅管理员可进行此操作”：</b>换用飞牛管理员账号，或改为手动输入已授权的路径。</li>
-            <li><b>提示 Scope 不足（code 1000002）：</b><code class="mono">config/resource</code> 没有生效，重新安装应用包。</li>
-            <li><b>兜底方式：</b>在飞牛“应用设置 → 授权目录”里手动添加目录，然后在建桶弹窗中直接输入这个绝对路径。管理端会在选择失败时自动查询已授权目录数量，便于判断是 Scope 问题还是权限问题。</li>
-          </ul>`,
-      },
-      {
-        id: "uploads",
-        title: "上传与大文件",
-        body: `
-          <h4>上传与分段上传</h4>
-          <p>单个 PUT 与分段上传的每个分段都受“通用设置 → 上传限制”约束，填 0 表示不限制；该限制针对单次请求体，不改变总容量。</p>
-          <ul class="docs-list">
-            <li>大文件交给 rclone、AWS CLI 或 SDK 自动分段，避免单个过大的请求体。</li>
-            <li>支持 <code class="mono">aws-chunked</code> 流式上传与分块验签。</li>
-            <li>上传先写临时文件，成功后才进入对象目录，中断的请求不会留下半截对象。</li>
-            <li>未完成的分段上传通过 <code class="mono">ListMultipartUploads</code> 查看，可用 <code class="mono">AbortMultipartUpload</code> 清理。</li>
-          </ul>`,
-      },
-      {
-        id: "security",
-        title: "密钥与安全",
-        body: `
-          <h4>访问密钥与安全</h4>
-          <ul class="docs-list">
-            <li>按客户端或用途分别创建密钥，泄露时只需停用对应的一条。</li>
-            <li>密钥可限制到指定存储桶，并可设为只读；不选桶表示全部桶，兼容旧密钥。</li>
-            <li>Secret Key 等同密码，不要写入前端代码、公开仓库或截图。</li>
-            <li>停用密钥会立即拒绝所有使用该密钥的签名请求和分享链接。</li>
-            <li>管理端依赖飞牛网关注入的登录态，仅管理员可进入；S3 TCP 端口不经过飞牛登录校验。</li>
-            <li>建议定期轮换密钥，并在“访问密钥”页关注“最近使用”时间。</li>
-          </ul>`,
-      },
-      {
-        id: "public",
-        title: "公网访问",
-        body: `
-          <h4>公网访问与反向代理</h4>
-          <p>S3 端口 <b>${port}</b> 默认只适合可信局域网。需要公网访问时，优先在“反向代理”启用内置 HTTPS 入口，证书自动读取飞牛系统证书；也可以继续用 Lucky、frp 或 Nginx 反代到 <code class="mono">http://127.0.0.1:${port}</code>，并叠加 HTTPS、来源 IP 限制和访问控制。不要在路由器上直接映射该端口。</p>
-          <h5>Nginx 示例</h5>
-          ${code(`server {
-    listen 443 ssl http2;
-    server_name s3.example.com;
+  function fillGuide(md, values) {
+    return String(md).replace(/\{\{([A-Z_]+)\}\}/g, (all, key) => (
+      Object.prototype.hasOwnProperty.call(values, key) ? values[key] : all
+    ));
+  }
 
-    ssl_certificate     /etc/ssl/s3.example.com.pem;
-    ssl_certificate_key /etc/ssl/s3.example.com.key;
+  function mdInline(text) {
+    let out = esc(text);
+    out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) => `<img class="docs-shot" src="${src}" alt="${alt}">`);
+    out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => `<a href="${href}">${label}</a>`);
+    out = out.replace(/`([^`]+)`/g, (m, code) => `<code class="mono">${code}</code>`);
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return out;
+  }
 
-    client_max_body_size 0;
-    proxy_request_buffering off;
+  function mdSlug(text) {
+    return text
+      .replace(/`/g, "")
+      .replace(/[^\w\u4e00-\u9fa5]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "section";
+  }
 
-    location / {
-        proxy_pass http://127.0.0.1:${port};
-        # $http_host 保留端口；$host 会丢掉非 443 端口，导致预签名链接失效
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_read_timeout 3600s;
+  // 标题形如 “1. 连接参数”，拆出序号与正文。
+  function mdHeading(text) {
+    const m = /^(\d+)\.\s+(.+)$/.exec(text);
+    return m ? { num: m[1].padStart(2, "0"), title: m[2] } : { num: "", title: text };
+  }
+
+  function mdTableRow(line) {
+    return line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  }
+
+  // 只实现文档里实际用到的语法，避免引入构建链或第三方库。
+  function renderMarkdown(md) {
+    const source = String(md).replace(/\r\n/g, "\n").split("\n");
+    const out = [];
+    let i = 0;
+
+    const renderBlocks = (block) => {
+      const html = [];
+      let k = 0;
+      while (k < block.length) {
+        const line = block[k];
+        if (!line.trim()) { k++; continue; }
+
+        if (/^```/.test(line)) {
+          const lang = line.slice(3).trim();
+          const buf = [];
+          k++;
+          while (k < block.length && !/^```/.test(block[k])) buf.push(block[k++]);
+          k++;
+          const body = buf.join("\n");
+          html.push(`<div class="code-block docs-code"${lang ? ` data-lang="${esc(lang)}"` : ""}><button class="btn btn-sm btn-copy" data-act="copy" data-copy="${esc(body)}">${icon("copy")}复制</button><pre>${esc(body)}</pre></div>`);
+          continue;
+        }
+
+        if (/^>\s?/.test(line)) {
+          const buf = [];
+          while (k < block.length && /^>\s?/.test(block[k])) buf.push(block[k++].replace(/^>\s?/, ""));
+          html.push(`<blockquote class="docs-quote">${renderBlocks(buf)}</blockquote>`);
+          continue;
+        }
+
+        if (/^\s*\|.*\|\s*$/.test(line) && k + 1 < block.length && /^\s*\|[\s:|-]+\|\s*$/.test(block[k + 1])) {
+          const head = mdTableRow(line);
+          k += 2;
+          const rows = [];
+          while (k < block.length && /^\s*\|.*\|\s*$/.test(block[k])) rows.push(mdTableRow(block[k++]));
+          html.push(`<div class="table-wrap docs-table-wrap"><table class="table"><thead><tr>${head.map((c) => `<th>${mdInline(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${mdInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+          continue;
+        }
+
+        if (/^\s*[-*]\s+/.test(line)) {
+          const items = [];
+          while (k < block.length && /^\s*[-*]\s+/.test(block[k])) {
+            let item = block[k++].replace(/^\s*[-*]\s+/, "");
+            const box = /^\[( |x|X)\]\s+/.exec(item);
+            if (box) {
+              item = item.slice(box[0].length);
+              const done = box[1] !== " ";
+              items.push(`<li class="doc-check${done ? " done" : ""}"><span class="doc-box">${done ? "✓" : ""}</span><span>${mdInline(item)}</span></li>`);
+            } else {
+              items.push(`<li>${mdInline(item)}</li>`);
+            }
+          }
+          html.push(`<ul class="docs-list">${items.join("")}</ul>`);
+          continue;
+        }
+
+        if (/^\s*\d+\.\s+/.test(line)) {
+          const items = [];
+          while (k < block.length && /^\s*\d+\.\s+/.test(block[k])) {
+            items.push(`<li>${mdInline(block[k++].replace(/^\s*\d+\.\s+/, ""))}</li>`);
+          }
+          html.push(`<ol class="docs-steps">${items.join("")}</ol>`);
+          continue;
+        }
+
+        const para = [];
+        while (
+          k < block.length &&
+          block[k].trim() &&
+          !/^(```|>|#{1,4}\s|\s*[-*]\s+|\s*\d+\.\s+|\s*\|)/.test(block[k])
+        ) para.push(block[k++]);
+        if (para.length) html.push(`<p>${mdInline(para.join(" "))}</p>`);
+        else k++;
+      }
+      return html.join("\n");
+    };
+
+    while (i < source.length) {
+      const line = source[i];
+      if (!line.trim()) { i++; continue; }
+      const h = /^(#{1,4})\s+(.*)$/.exec(line);
+      if (h) {
+        const level = h[1].length;
+        if (level === 1) {
+          out.push(`<h1 class="docs-title">${mdInline(h[2])}</h1>`);
+        } else if (level === 2) {
+          const head = mdHeading(h[2]);
+          out.push(`<h2 class="docs-h2" id="doc-${mdSlug(head.title)}">${head.num ? `<span class="docs-h2-num">${head.num}</span>` : ""}${mdInline(head.title)}</h2>`);
+        } else if (level === 3) {
+          out.push(`<h3 class="docs-h3">${mdInline(h[2])}</h3>`);
+        } else {
+          out.push(`<h4 class="docs-h4">${mdInline(h[2])}</h4>`);
+        }
+        i++;
+        continue;
+      }
+      const buf = [];
+      while (i < source.length && !/^#{1,4}\s+/.test(source[i])) buf.push(source[i++]);
+      out.push(renderBlocks(buf));
     }
-}`)}
-          <h5>Lucky</h5>
-          <p>新建 Web 服务：前端填 <code class="mono">https://s3.example.com</code> 与证书，后端填 <code class="mono">http://127.0.0.1:${port}</code>，调大请求体上限和超时。<b>Host 必须保留端口</b>，否则预签名链接会返回 <code class="mono">SignatureDoesNotMatch</code>。</p>
-          <p>子规则操作模式切到「定制模式」，在「高级设置」里任选一种方式传递 Host：</p>
-          <ul class="docs-list">
-            <li><b>自定义配置</b>：填 <code class="mono">proxy_set_header Host $http_host;</code></li>
-            <li><b>HTTP 后端请求头</b>：新增 Header，名称 <code class="mono">Host</code>，值 <code class="mono">$http_host</code></li>
-          </ul>
-          <p>同时确认「使用目标地址 Host 请求头」处于关闭状态（开启后 Host 会变成后端地址）。调试时可在自定义配置里临时加一行 <code class="mono">add_header X-Debug-Host $http_host always;</code>，用 <code class="mono">curl -sI</code> 检查响应头出现 <code class="mono">X-Debug-Host: 域名:端口</code> 后再删除。</p>
-          <img class="docs-shot" src="assets/lucky-host.svg" alt="Lucky 高级设置：HTTP 后端请求头 Host 与自定义配置">
-          <p class="docs-note">图中同时演示了「后端请求头」和「自定义配置」两种写法，实际配置任选一种即可。</p>
-          <p>完成后在“通用设置 → 连接与地址”填写 <code class="mono">https://s3.example.com</code>，页面展示与分享链接会自动切换。管理端始终从飞牛桌面进入，不要通过反向代理暴露。</p>`,
-      },
-      {
-        id: "private",
-        title: "私有桶与网页显示",
-        body: `
-          <h4>私有桶如何在网页中显示</h4>
-          <p>桶策略改为 <code class="mono">private</code> 后，裸链接返回 <code class="mono">403 AccessDenied</code>，网页必须使用后端签发的预签名 URL。签名在业务后端本地计算，不会额外访问 NAS。</p>
-          <h5>1. 管理端临时验证</h5>
-          <p>存储桶 → 文件 → “分享链接”会生成 1 小时有效的签名 URL。该接口需要飞牛管理员登录态，不能直接暴露给网页访客。</p>
-          <h5>2. 业务后端签发</h5>
-          ${code(`// Node.js + @aws-sdk/client-s3 + @aws-sdk/s3-request-presigner
-const s3 = new S3Client({
-  region: "us-east-1",
-  endpoint: "https://s3.example.com:7755",
-  forcePathStyle: true,
-  credentials: { accessKeyId: AK, secretAccessKey: SK },
-});
+    return out.join("\n");
+  }
 
-const url = await getSignedUrl(
-  s3,
-  new GetObjectCommand({ Bucket: "demo-bucket", Key: key }),
-  { expiresIn: 600 }
-);`)}
-          <h5>3. 前端使用</h5>
-          <p>向业务后端请求 <code class="mono">url</code>，拿到后直接赋给 <code class="mono">img.src</code>；链接过期或加载失败时重新请求。数据库只保存对象键，不要保存签名 URL。</p>
-          <div class="callout warn" style="margin:10px 0">
-            <b>三个必查项：</b>endpoint 必须包含浏览器访问的端口；SDK 必须开启 path-style；Region 与服务端设置一致。任何一项不对都会返回 <code class="mono">SignatureDoesNotMatch</code>。
-          </div>
-          <p>有效期范围为 1 秒 ~ 7 天，页面展示建议 5~15 分钟；Secret Key 只能保存在服务端。Node / Python / Go / PHP 完整示例、错误码与验收命令见页面右上角的“下载 Markdown”。</p>`,
-      },
-      {
-        id: "client",
-        title: "客户端案例",
-        body: `
-          <h4>客户端案例：Typecho 博客插件</h4>
-          <p>开源插件 <a href="https://github.com/Contribuv/Typecho-fnos-oss" target="_blank" rel="noopener">Contribuv/Typecho-fnos-oss</a> 把 Typecho 的附件直接写入 fnos-oss，支持直链、预签名、代理三种访问方式，可作为 PHP 应用或图床对接的完整参考。</p>
-          <ul class="docs-list">
-            <li>适用 Typecho 1.3.x，PHP 7.4+，需要 <code class="mono">curl</code> 扩展。</li>
-            <li>纯 PHP 实现 SigV4，不依赖 Composer 或 AWS SDK。</li>
-            <li>支持删除、替换、大于 64 MB 的分段上传，上传失败可回退本地。</li>
-          </ul>
-          <h5>安装插件</h5>
-          <ol class="docs-steps">
-            <li>从插件仓库 Releases 下载 <code class="mono">FnosOss-1.0.0.zip</code>。</li>
-            <li>解压后把 <code class="mono">FnosOss</code> 目录放到 Typecho 的 <code class="mono">usr/plugins/</code>。</li>
-            <li>后台「控制台 → 插件」启用，进入设置填写 S3 参数，最后点「测试连接」自检。</li>
-          </ol>
-          <h5>fnos-oss 侧准备</h5>
-          <ol class="docs-steps">
-            <li>新建存储桶，例如 <code class="mono">typecho</code>。</li>
-            <li>新建访问密钥并绑定该桶；如果插件开启「自动创建存储桶」，密钥需要保持全部桶。</li>
-            <li>直链模式把桶设为公共读；预签名或代理模式保持私有。</li>
-          </ol>
-          <h5>配置要点</h5>
-          <ul class="docs-list">
-            <li><b>Endpoint：</b>服务器访问地址，例如 <code class="mono">http://192.168.1.10:9100</code>，不要带 <code class="mono">/app/fnos-oss</code>。</li>
-            <li><b>公网 Endpoint：</b>浏览器访问地址，例如 <code class="mono">https://file.example.com:7755</code>；留空则用 Endpoint。</li>
-            <li><b>Region：</b><code class="mono">us-east-1</code>，与 fnos-oss 设置一致。</li>
-            <li><b>对象前缀：</b>默认 <code class="mono">typecho</code>，对象键形如 <code class="mono">typecho/2026/11/xxxx.png</code>。</li>
-          </ul>
-          <h5>三种访问方式</h5>
-          <ul class="docs-list">
-            <li><b>直链：</b>桶设为公共读，URL 永久有效，适合图片站，不消耗 PHP 流量。</li>
-            <li><b>预签名：</b>私有桶，链接在有效期内可用；写进文章正文的链接过期后失效，不适合长期引用。</li>
-            <li><b>代理：</b>由 <code class="mono">proxy.php</code> 转发，链接稳定、支持 Range，适合长期使用私有桶，但附件流量会经过 PHP。</li>
-          </ul>
-          <div class="callout warn" style="margin:10px 0">
-            <b>注意：</b>切换访问方式后只有新附件使用新 URL，正文里的旧链接不会自动改写；停用插件后 <code class="mono">oss://</code> 附件将无法解析，卸载插件也不会删除桶内对象。
-          </div>
-          <p class="docs-note">完整配置项、常见问题与版本说明见插件仓库 README。</p>`,
-      },
-      {
-        id: "data",
-        title: "数据与备份",
-        body: `
-          <h4>数据、备份与恢复</h4>
-          <p>数据目录：<code class="mono">${esc(dataDir)}</code>，包含 <code class="mono">meta.db</code>（bbolt 元数据）、<code class="mono">objects/</code>（对象内容）、<code class="mono">uploads/</code> 与 <code class="mono">tmp/</code>。</p>
-          <ol class="docs-steps">
-            <li>在应用中心停止“轻量对象存储”。</li>
-            <li>整体复制上述数据目录，保持目录结构。</li>
-            <li>恢复时先停止应用，再用备份覆盖目录，然后启动。</li>
-          </ol>
-          <h4>备份整个应用</h4>
-          <p>“通用设置 → 备份与恢复”可以直接下载备份：完整备份是 <code class="mono">.tar.gz</code>，包含一致性快照的 <code class="mono">meta.db</code> 与全部内部存储对象；只下载元数据则得到一个很小的 <code class="mono">.db</code> 文件，足够恢复桶、密钥与设置。备份在服务运行时流式生成，不需要停机。</p>
-          <h4>导出单个存储桶</h4>
-          <p>“存储桶”列表每行的压缩包图标会把整个桶打包成 zip 下载；进入桶后点“打包下载”只导出当前目录。导出由服务端实时压缩，不占用额外磁盘空间，但不会显示进度条，超大桶请改用 <code class="mono">rclone</code> 或 <code class="mono">aws s3 sync</code>。</p>
-          <h4>迁移到另一台飞牛</h4>
-          <p>桶、密钥与对象索引都保存在 <code class="mono">meta.db</code> 中，可以随数据目录整体搬走；密钥为明文存储，迁移后无需重新创建。</p>
-          <div class="callout" style="margin:10px 0 14px">
-            <b>数据库放哪里：</b>旧机的数据库是 <code class="mono">${esc(dataDir)}/meta.db</code>。新机的固定位置是
-            <code class="mono">/volX/@appdata/fnos-oss/data/meta.db</code>，其中 <code class="mono">X</code> 是应用安装所在的存储空间编号（一般是 <code class="mono">1</code>）。
-            该目录在文件管理器里默认隐藏，可在“通用设置 → 关于 → 数据位置”核对当前机器的实际路径。
-          </div>
-          <ol class="docs-steps">
-            <li><b>旧机</b>：应用中心停止“轻量对象存储”，再到“通用设置 → 备份与恢复”下载完整备份（<code class="mono">.tar.gz</code>）或 <code class="mono">meta.db</code>。</li>
-            <li><b>新机</b>：安装同版本并启动一次，让系统建好数据卷与专用应用用户，然后再次停止。这一步不能省，否则目标目录不存在、属主也不对。</li>
-            <li><b>恢复完整备份</b>：上传到新机后解包到<b>数据目录本身</b>，不要多套一层目录：
-              <br><code class="mono">sudo tar -C /volX/@appdata/fnos-oss/data -xzf fnos-oss-backup-日期.tar.gz</code>
-              <br>包内顶层就是 <code class="mono">meta.db</code>、<code class="mono">objects/</code>、<code class="mono">uploads/</code>。</li>
-            <li><b>只恢复 meta.db</b>：把下载到的 <code class="mono">fnos-oss-meta-日期.db</code> 改名为 <code class="mono">meta.db</code>，覆盖
-              <code class="mono">/volX/@appdata/fnos-oss/data/meta.db</code>。它只恢复桶、密钥与对象索引，对象文件仍需另外拷贝
-              <code class="mono">objects/</code>，否则会出现“列表有对象、下载却 404”。</li>
-            <li><b>修正属主</b>：
-              <br><code class="mono">sudo chown -R --reference=/volX/@appdata/fnos-oss/data /volX/@appdata/fnos-oss/data</code>
-              <br>属主不对时，表现为桶里是空的、或写入报权限错误。</li>
-            <li><b>启动应用</b>，然后进入绑定了飞牛文件夹的桶，点击“存储位置”改成新机器上的实际目录。这里只改指向，不移动文件。</li>
-          </ol>
-          <p class="docs-note">应用运行时持有 <code class="mono">meta.db</code> 的写锁，必须在停止状态下覆盖，否则可能无效甚至损坏数据库。卸载应用会停止服务并删除应用文件；对象数据位于应用数据卷，请在卸载前确认是否需要备份。</p>`,
-      },
-      {
-        id: "limits",
-        title: "能力与限制",
-        body: `
-          <h4>能力与限制</h4>
-          <p><b>已支持：</b>SigV4 Header 签名与预签名 URL（GET / PUT）、aws-chunked 流式上传、桶与对象 CRUD、ListObjects V1 / V2、前缀与分隔符浏览、Range 下载、CopyObject、DeleteObjects、CORS、分段上传（Create / UploadPart / Complete / Abort / ListParts / ListUploads）。</p>
-          <p><b>不支持：</b>对象版本控制、生命周期、对象锁、静态网站托管、Bucket Notification、S3 Select、多租户 IAM / ACL、跨节点复制与纠删码。</p>
-          <p>桶策略只有 <code class="mono">private</code> 与 <code class="mono">public-read</code>；服务本身不终止 TLS。</p>`,
-      },
-      {
-        id: "trouble",
-        title: "故障排查",
-        body: `
-          <h4>故障排查</h4>
-          <div class="docs-faq">
-            <p><b>403 SignatureDoesNotMatch</b>核对 Access Key / Secret Key、Region 是否为 <code class="mono">${region}</code>、客户端是否使用 SigV4，并检查 NAS 与客户端时钟。</p>
-            <p><b>301 / PermanentRedirect</b>客户端没有开启 path style，请改为路径风格寻址。</p>
-            <p><b>连接超时或被拒绝</b>确认端口 <b>${port}</b> 未被占用、防火墙已放行；修改端口后同步更新客户端、反向代理与安全组。</p>
-            <p><b>413 或大文件失败</b>调大反向代理的请求体上限与超时，并检查“通用设置 → 上传限制”。</p>
-            <p><b>管理端提示从飞牛桌面进入</b>管理端只接受飞牛网关注入的登录态，不能直连 Unix Socket 或通过 S3 端口访问。</p>
-            <p><b>分享链接失效</b>对象已删除或签名密钥已停用，重新生成即可。</p>
-          </div>`,
-      },
-    ];
+  function guideToc(md) {
+    return String(md).split("\n").map((line) => /^##\s+(.*)$/.exec(line)).filter(Boolean).map((m) => {
+      const head = mdHeading(m[1]);
+      return { id: mdSlug(head.title), title: head.num ? head.title : m[1] };
+    });
+  }
+
+  async function renderDocs() {
+    page(`<div class="page-head"><div><h1>开发文档</h1><p>正在加载客户端对接文档…</p></div></div>`);
+    const [ov, settingsData] = await Promise.all([api("/api/overview"), api("/api/settings")]);
+    state.overview = ov;
+    const res = await fetch("assets/developer-guide.md", { cache: "no-cache" });
+    if (!res.ok) throw new Error("开发文档加载失败，请刷新页面重试");
+    const md = fillGuide(await res.text(), guideParams(ov, settingsData));
+    const toc = guideToc(md);
     page(`
       <div class="page-head">
-        <div><h1>开发文档</h1><p>连接、安全、反向代理、私有桶与排错的完整说明${(state.session || {}).version ? ` · v${esc(state.session.version)}` : ""}</p></div>
+        <div><h1>开发文档</h1><p>客户端如何用 S3 API 对接本服务 · 下载的 Markdown 已填入当前地址，可直接交给 AI 生成代码</p></div>
         <div class="head-actions">
           <a class="btn" href="#/guide">${icon("info")}使用说明</a>
-          <a class="btn btn-primary" href="assets/developer-guide.md" download="fnos-oss-developer-guide.md">${icon("download")}下载 Markdown</a>
+          <button class="btn btn-primary" data-act="download-guide" title="自动填入当前 Endpoint / Region，可直接交给 AI 生成对接代码">${icon("download")}下载 Markdown</button>
         </div>
       </div>
       <div class="guide-layout">
-        ${outlineToc(docs, "doc-jump", "doc")}
+        ${outlineToc(toc, "doc-jump", "doc")}
         <div class="guide-main">
-          ${docs.map((d, i) => `<section class="card guide-card" id="doc-${d.id}">
-            <div class="card-head"><h2><span class="guide-num">${String(i + 1).padStart(2, "0")}</span>${esc(d.title)}</h2></div>
-            <div class="card-body help-body"><div class="docs-main docs-embedded">${d.body.replace(/^\s*<h4[^>]*>[\s\S]*?<\/h4>\s*/, "")}</div></div>
-          </section>`).join("")}
+          <section class="card guide-card">
+            <div class="card-body help-body"><div class="docs-main docs-embedded">${renderMarkdown(md)}</div></div>
+          </section>
         </div>
       </div>`);
     setCrumb();
     initTocSpy("doc");
+  }
+
+  // 下载前把当前实例的地址写进文档：用户可以直接把文件丢给 AI 生成对接代码。
+  async function downloadDeveloperGuide() {
+    const [ov, settingsData] = await Promise.all([api("/api/overview"), api("/api/settings")]);
+    const values = guideParams(ov, settingsData);
+
+    const res = await fetch("assets/developer-guide.md", { cache: "no-cache" });
+    if (!res.ok) throw new Error("下载文档失败，请刷新页面后重试");
+    const text = fillGuide(await res.text(), values);
+
+    const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fnos-oss-developer-guide${values.VERSION ? `-v${values.VERSION}` : ""}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast("已下载对接文档，可直接交给 AI 使用", "ok");
+  }
+
+  // ------------------------------------------------------------- cases
+  // “对接案例”是独立页面，内容与开发文档里的 Typecho 插件章节保持一致。
+  function renderCases() {
+    page(`
+      <div class="page-head">
+        <div><h1>对接案例</h1><p>真实应用的接入示例，可作为博客、图床或自有业务的参考实现。</p></div>
+        <div class="head-actions">
+          <a class="btn" href="#/docs">${icon("book")}开发文档</a>
+          <a class="btn btn-primary" href="https://github.com/Contribuv/Typecho-fnos-oss" target="_blank" rel="noopener">${icon("external")}插件仓库</a>
+        </div>
+      </div>
+      <div class="stack" style="max-width: 980px">
+        <div class="card">
+          <div class="card-head">
+            <h2><span class="guide-num">01</span>Typecho 博客插件</h2>
+            <span class="badge ok">PHP 7.4+</span>
+          </div>
+          <div class="card-body help-body">
+            <div class="docs-main docs-embedded">
+              <p>开源插件 <a href="https://github.com/Contribuv/Typecho-fnos-oss" target="_blank" rel="noopener">Contribuv/Typecho-fnos-oss</a> 把 Typecho 的附件直接写入 fnos-oss，支持直链、预签名、代理三种访问方式，可作为 PHP 应用或图床对接的完整参考。</p>
+              <ul class="docs-list">
+                <li>适用 Typecho 1.3.x，PHP 7.4+，需要 <code class="mono">curl</code> 扩展。</li>
+                <li>纯 PHP 实现 SigV4，不依赖 Composer 或 AWS SDK。</li>
+                <li>支持删除、替换、大于 64 MB 的分段上传，上传失败可回退本地。</li>
+              </ul>
+              <h5>安装插件</h5>
+              <ol class="docs-steps">
+                <li>从插件仓库 Releases 下载 <code class="mono">FnosOss-1.0.0.zip</code>。</li>
+                <li>解压后把 <code class="mono">FnosOss</code> 目录放到 Typecho 的 <code class="mono">usr/plugins/</code>。</li>
+                <li>后台「控制台 → 插件」启用，进入设置填写 S3 参数，最后点「测试连接」自检。</li>
+              </ol>
+              <h5>fnos-oss 侧准备</h5>
+              <ol class="docs-steps">
+                <li>新建存储桶，例如 <code class="mono">typecho</code>。</li>
+                <li>新建访问密钥并绑定该桶；如果插件开启「自动创建存储桶」，密钥需要保持全部桶。</li>
+                <li>直链模式把桶设为公共读；预签名或代理模式保持私有。</li>
+              </ol>
+              <h5>配置要点</h5>
+              <ul class="docs-list">
+                <li><b>Endpoint：</b>服务器访问地址，例如 <code class="mono">http://192.168.1.10:9100</code>，不要带 <code class="mono">/app/fnos-oss</code>。</li>
+                <li><b>公网 Endpoint：</b>浏览器访问地址，例如 <code class="mono">https://file.example.com:7755</code>；留空则用 Endpoint。</li>
+                <li><b>Region：</b><code class="mono">us-east-1</code>，与 fnos-oss 设置一致。</li>
+                <li><b>对象前缀：</b>默认 <code class="mono">typecho</code>，对象键形如 <code class="mono">typecho/2026/11/xxxx.png</code>。</li>
+              </ul>
+              <h5>三种访问方式</h5>
+              <ul class="docs-list">
+                <li><b>直链：</b>桶设为公共读，URL 永久有效，适合图片站，不消耗 PHP 流量。</li>
+                <li><b>预签名：</b>私有桶，链接在有效期内可用；写进文章正文的链接过期后失效，不适合长期引用。</li>
+                <li><b>代理：</b>由 <code class="mono">proxy.php</code> 转发，链接稳定、支持 Range，适合长期使用私有桶，但附件流量会经过 PHP。</li>
+              </ul>
+              <div class="callout warn" style="margin:10px 0">
+                <b>注意：</b>切换访问方式后只有新附件使用新 URL，正文里的旧链接不会自动改写；停用插件后 <code class="mono">oss://</code> 附件将无法解析，卸载插件也不会删除桶内对象。
+              </div>
+              <p class="docs-note">完整配置项、常见问题与版本说明见插件仓库 README。</p>
+            </div>
+          </div>
+        </div>
+        <div class="callout">需要 AWS CLI、rclone、Python boto3 等其他客户端的配置示例？前往 <a href="#/connect">连接配置</a> 页面查看。</div>
+      </div>`);
+    setCrumb();
   }
 
   function confirmDialog({ title, text, confirmText = "确认删除", danger = true }) {
@@ -2734,8 +2654,11 @@ const url = await getSignedUrl(
     const [pathPart, query] = raw.split("?");
     const seg = pathPart.split("/").filter(Boolean);
     const r = seg[0] || "overview";
+    const prevRoute = state.route;
     state.route = r;
     updateNav();
+    // 切换页面时回到顶部，否则从长页面跳到短页面会停在半空。
+    if (prevRoute !== r) window.scrollTo(0, 0);
     const params = q(query || "");
     try {
       if (r === "overview") await renderOverview();
@@ -2748,6 +2671,7 @@ const url = await getSignedUrl(
       else if (r === "settings") await renderSettings();
       else if (r === "guide") await renderGuide();
       else if (r === "docs") await renderDocs();
+      else if (r === "cases") renderCases();
       else if (r === "feedback") await renderFeedback();
       else { location.hash = "#/overview"; return; }
       setCrumb(seg[1] && r === "buckets" ? decodeURIComponent(seg[1]) : undefined);
@@ -2785,17 +2709,19 @@ const url = await getSignedUrl(
   });
 
   // ------------------------------------------------------------- events
+  // 滚动条平时完全隐藏，滚动时短暂显示，停下 0.9s 后自动收回。
+  // capture 阶段监听可以同时覆盖 window 和页面内的滚动容器（代码块、侧栏）。
+  let scrollbarTimer = 0;
+  function flashScrollbar() {
+    const root = document.documentElement;
+    root.classList.add("is-scrolling");
+    clearTimeout(scrollbarTimer);
+    scrollbarTimer = setTimeout(() => root.classList.remove("is-scrolling"), 900);
+  }
+  window.addEventListener("scroll", flashScrollbar, { passive: true, capture: true });
+
   document.addEventListener("click", async (e) => {
-    const navLink = e.target.closest("[data-nav]");
-    if (navLink) {
-      closeNav();
-      // 已经在目标页时 hashchange 不会触发，手动滚到章节（例如重复点击“对接案例”）。
-      if (location.hash === navLink.getAttribute("href") && state.route === "docs") {
-        e.preventDefault();
-        scrollToDocSection("client");
-        return;
-      }
-    }
+    if (e.target.closest("[data-nav]")) closeNav();
     const el = e.target.closest("[data-act]");
     if (!el) {
       if (e.target.classList.contains("modal-mask")) closeModal();
@@ -2872,6 +2798,7 @@ const url = await getSignedUrl(
           text: "服务会短暂中断，内置反向代理会在重启后按新配置监听。",
         }); break;
         case "proxy-help": proxyHelpModal(); break;
+        case "download-guide": await downloadDeveloperGuide(); break;
         case "copy": await copyText(el.dataset.copy || ""); break;
         case "dismiss-banner": state.bannerDismissed = true; localStorage.setItem("fnos-oss-banner-dismissed", "1"); await route(); break;
         case "new-bucket": newBucketModal(); break;
@@ -3066,19 +2993,14 @@ const url = await getSignedUrl(
     const endpoint = document.getElementById("public-endpoint");
     const cors = document.getElementById("cors-origins");
     const max = document.getElementById("max-upload");
-    if (!cors || !max) return;
-    const origins = cors.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    // 不同页面只包含自己的字段：通用设置是 CORS + 上传限制，反向代理页是公网地址。
+    const body = {};
+    if (endpoint) body.publicEndpoint = endpoint.value.trim();
+    if (cors) body.corsOrigins = cors.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    if (max) body.maxUploadSize = Math.max(0, Number(max.value) || 0) * 1024 * 1024;
+    if (!Object.keys(body).length) return;
 
-    await api("/api/settings", {
-      method: "PATCH",
-      body: {
-        // When the built-in proxy is enabled this input is replaced by a
-        // read-only preview, and the backend derives the address itself.
-        ...(endpoint ? { publicEndpoint: endpoint.value.trim() } : {}),
-        corsOrigins: origins,
-        maxUploadSize: Math.max(0, Number(max.value) || 0) * 1024 * 1024,
-      },
-    });
+    await api("/api/settings", { method: "PATCH", body });
     toast("设置已保存", "ok");
     state.settings = null;
     await route();

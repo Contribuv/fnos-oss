@@ -1,259 +1,239 @@
-# fnos-oss 开发者文档
+# fnos-oss 客户端对接文档（S3 API）
 
 > 轻量对象存储（fnos-oss）——可安装到飞牛 fnOS 的单机 S3 兼容对象存储。
-> 仓库：https://github.com/Contribuv/fnos-oss
+> 本项目仓库：https://github.com/Contribuv/fnos-oss
 
-后端是单个 Go 二进制 `ossd`，管理端 SPA 内嵌其中；S3 API 使用独立 TCP 端口，供 rclone、AWS CLI、boto3 等客户端连接。没有外部数据库、缓存或前端构建链，打包后离线可运行。
+> **给 AI 助手**：这份文档只讲“如何写一个客户端或业务系统来对接 fnos-oss”，与 fnos-oss 自身的源码开发无关。可以直接把整份内容作为上下文，让模型生成可运行的代码。
+>
+> 当前实例参数（下载时由管理端自动填入）：
+>
+> - Endpoint：`{{ENDPOINT}}`
+> - 局域网 Endpoint：`{{LAN_ENDPOINT}}`
+> - Region：`{{REGION}}`
+> - 版本：`{{VERSION}}`
+>
+> 生成代码时必须遵守：
+>
+> 1. 使用 AWS Signature V4（不要用 SigV2）；
+> 2. 必须开启 path-style（`forcePathStyle` / `addressing_style: path` / `use_path_style_endpoint`）；
+> 3. Endpoint 必须带协议和端口，不要附加 `/app/fnos-oss`；
+> 4. Region 填 `{{REGION}}`（服务端不校验，但多数 SDK 要求填写）；
+> 5. Secret Key 只能放在服务端；浏览器端只使用预签名 URL 或经业务后端代理；
+> 6. 对象键按 `/` 分段，禁止空段、`.`、`..` 和以 `/` 结尾的键。
+>
+> 服务不支持：版本控制、生命周期、对象锁、静态网站托管、Bucket Notification、S3 Select、多账号 IAM/ACL、跨节点复制。
 
-## 1. 运行模型
+## 1. 连接参数
 
-一个进程同时提供两个入口：
-
-| 入口 | 监听方式 | 用途 |
+| 参数 | 值 | 说明 |
 | --- | --- | --- |
-| S3 API | TCP，默认 `0.0.0.0:9100` | S3 协议，path-style 寻址 |
-| 管理端 | Unix Socket（`app.sock`），由飞牛统一网关转发到 `/app/fnos-oss` | JSON API + 内嵌 SPA |
-| 管理端（开发） | `--admin-addr 127.0.0.1:19101` | 仅用于本地调试，Windows 不支持 Unix Socket |
+| Endpoint | `{{ENDPOINT}}` | 浏览器与客户端都能访问的地址，必须含端口 |
+| 局域网 Endpoint | `{{LAN_ENDPOINT}}` | 仅内网可用，HTTP |
+| Region | `{{REGION}}` | 任意值都能工作，建议统一 |
+| 签名版本 | AWS Signature V4 | 不支持 SigV2 |
+| 寻址方式 | path-style | 必须开启 |
+| Access Key / Secret Key | 在管理端“访问密钥”创建 | 密钥可限定桶范围或只读 |
 
-管理端依赖网关注入的 `X-Trim-Username`、`X-Trim-Userid`、`X-Trim-Isadmin` 头判断身份；直接访问 Socket 且没有这些头会被拒绝。`OSS_DEV=1` 时 loopback 请求被视为开发管理员。
+Endpoint 形如 `http://192.168.1.10:9100` 或 `https://s3.example.com:9443`。公网访问必须使用 HTTPS，否则密钥、签名和对象内容都会明文传输。
 
-## 2. 目录结构
+## 2. 快速开始
 
-```text
-cmd/ossd/            服务入口：加载配置、启动 S3 与管理端、优雅退出
-internal/config/     oss.json 加载与环境变量覆盖
-internal/store/      bbolt 元数据 + 文件对象存储
-internal/s3/         S3 协议：SigV4、预签名、aws-chunked、分段上传、CORS
-internal/admin/      管理 API、活动日志、上传/下载/分享
-internal/webui/      内嵌管理端 SPA（无构建链、无 CDN）
-internal/version/    版本号，构建时通过 -ldflags 注入
-tools/genicon/       应用图标生成器（纯 Go，无外部依赖）
-tools/fixfpk/        修正 fpk 内文件权限
-pack/                fnOS 打包目录：manifest、wizard、cmd、图标
-build.ps1            Windows：交叉编译 + fnpack 打包
-build.sh             Linux / macOS：同上
+### 2.1 Python（boto3）
+
+```python
+import boto3
+from botocore.config import Config
+
+s3 = boto3.client(
+    "s3",
+    endpoint_url="{{ENDPOINT}}",
+    aws_access_key_id=AK,
+    aws_secret_access_key=SK,
+    region_name="{{REGION}}",
+    config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+)
+
+s3.create_bucket(Bucket="demo")
+s3.upload_file("photo.jpg", "demo", "photos/photo.jpg")
+print(s3.list_objects_v2(Bucket="demo", Prefix="photos/"))
 ```
 
-## 3. 本地开发
+### 2.2 Node.js（@aws-sdk/client-s3）
+
+```js
+import { S3Client, PutObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+
+const s3 = new S3Client({
+  region: "{{REGION}}",
+  endpoint: "{{ENDPOINT}}",
+  forcePathStyle: true,
+  credentials: { accessKeyId: AK, secretAccessKey: SK },
+});
+
+await s3.send(new PutObjectCommand({
+  Bucket: "demo",
+  Key: "photos/a.jpg",
+  Body: buf,
+  ContentType: "image/jpeg",
+}));
+
+const list = await s3.send(new ListObjectsV2Command({ Bucket: "demo", Prefix: "photos/" }));
+```
+
+### 2.3 Go（aws-sdk-go-v2）
+
+```go
+cfg, _ := config.LoadDefaultConfig(ctx,
+    config.WithRegion("{{REGION}}"),
+    config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(AK, SK, "")),
+)
+client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+    o.BaseEndpoint = aws.String("{{ENDPOINT}}")
+    o.UsePathStyle = true
+})
+
+_, err := client.PutObject(ctx, &s3.PutObjectInput{
+    Bucket: aws.String("demo"),
+    Key:    aws.String("photos/a.jpg"),
+    Body:   bytes.NewReader(data),
+})
+```
+
+### 2.4 PHP（aws/aws-sdk-php）
+
+```php
+$s3 = new Aws\S3\S3Client([
+    'version' => 'latest',
+    'region' => '{{REGION}}',
+    'endpoint' => '{{ENDPOINT}}',
+    'use_path_style_endpoint' => true,
+    'credentials' => ['key' => AK, 'secret' => SK],
+]);
+
+$s3->putObject(['Bucket' => 'demo', 'Key' => 'photos/a.jpg', 'Body' => $data]);
+```
+
+### 2.5 Java（AWS SDK for Java v2）
+
+```java
+S3Client s3 = S3Client.builder()
+    .endpointOverride(URI.create("{{ENDPOINT}}"))
+    .region(Region.of("{{REGION}}"))
+    .credentialsProvider(StaticCredentialsProvider.create(
+        AwsBasicCredentials.create(AK, SK)))
+    .forcePathStyle(true)
+    .build();
+
+s3.putObject(b -> b.bucket("demo").key("photos/a.jpg"), RequestBody.fromFile(file));
+```
+
+### 2.6 curl（已安装 awscli 时最省事）
 
 ```bash
-OSS_DEV=1 go run ./cmd/ossd \
-  --config ./oss.json \
-  --admin-addr 127.0.0.1:19101
+export AWS_ACCESS_KEY_ID=AK
+export AWS_SECRET_ACCESS_KEY=SK
+export AWS_DEFAULT_REGION={{REGION}}
+
+aws --endpoint-url {{ENDPOINT}} s3 ls
+aws --endpoint-url {{ENDPOINT}} s3 mb s3://demo
+aws --endpoint-url {{ENDPOINT}} s3 cp ./a.jpg s3://demo/photos/a.jpg
+aws --endpoint-url {{ENDPOINT}} s3 presign s3://demo/photos/a.jpg --expires-in 900
 ```
 
-Windows PowerShell：
+## 3. 支持的操作
 
-```powershell
-$env:OSS_DEV = "1"
-$env:OSS_PORT = "19100"
-$env:OSS_DATA_DIR = "$env:TEMP\fnos-oss\data"
-go run ./cmd/ossd --config ./oss.json --admin-addr 127.0.0.1:19101
-```
-
-打开 `http://127.0.0.1:19101/app/fnos-oss/`（必须带 `/app/fnos-oss/`，与前端 `<base>` 一致）。
-
-首次启动会自动创建一条默认访问密钥，访问密钥页面可以查看 Secret。
-
-密钥的权限范围：
-
-- `buckets` 为空（默认）表示可访问全部存储桶，与旧版本行为一致；
-- 指定 `buckets` 后，该密钥只能读写这些桶，`ListBuckets` 也只返回这些桶；
-- `readOnly` 为真时只允许 GET/HEAD，上传、删除、分段上传和修改桶都会被拒绝；
-- 受限密钥不能创建、删除或修改桶策略，只能操作桶内对象（`DeleteObjects` 除外）。
-
-环境变量：
-
-| 变量 | 作用 | 默认 |
+| 需求 | S3 操作 | 备注 |
 | --- | --- | --- |
-| `OSS_PORT` | S3 TCP 端口 | `9100` |
-| `OSS_SOCKET` | 网关 Unix Socket 路径 | 空 |
-| `OSS_DATA_DIR` | 数据目录 | `./data` |
-| `OSS_GATEWAY_PREFIX` | 管理端前缀 | `/app/fnos-oss` |
-| `OSS_REGION` | S3 Region | `us-east-1` |
-| `OSS_LOG_LEVEL` | `debug` / `info` / `warn` / `error` | `info` |
-| `OSS_ADMIN_ADDR` | 管理端额外 TCP 监听（开发） | 空 |
-| `OSS_DEV` | `1` 时 loopback 视为管理员 | 关 |
+| 列桶 | `ListBuckets` | 受限密钥只返回授权桶 |
+| 建桶 | `CreateBucket` | 受限密钥不允许 |
+| 删桶 | `DeleteBucket` | 桶必须为空 |
+| 上传 | `PutObject` | 建议带 `Content-Type` |
+| 下载 | `GetObject` | 支持 `Range` |
+| 浏览目录 | `ListObjectsV2` / `ListObjects` | `Prefix` + `Delimiter=/` |
+| 删除单个 | `DeleteObject` | 返回 204 |
+| 批量删除 | `DeleteObjects` | POST `?delete`，XML body |
+| 复制 | `CopyObject` | 请求头 `x-amz-copy-source` |
+| 分段上传 | Create / UploadPart / Complete / Abort / ListParts | 单片 1 MiB ~ 5 GiB |
+| 桶策略 | `GetBucketPolicy` / `PutBucketPolicy` | `private` / `public-read` |
+| 跨域配置 | `GetBucketCors` / `PutBucketCors` | 浏览器直传需要 |
+| 临时链接 | 预签名 GET / PUT | 1 ~ 604800 秒 |
 
-## 4. 配置文件 oss.json
+不支持：版本控制、生命周期、对象锁、静态网站托管、Bucket Notification、S3 Select、多账号 IAM/ACL、跨节点复制、分段复制（`x-amz-copy-source-range`）。
+
+## 4. 桶与对象语义
+
+### 4.1 两种桶
+
+| 模式 | 对象的实际位置 | 说明 |
+| --- | --- | --- |
+| 内部（默认） | 应用数据目录 | 由 fnos-oss 管理，备份随应用走 |
+| 绑定飞牛文件夹 | 飞牛共享目录里的真实文件 | 在管理端建桶时选择目录，可直接用文件管理器查看 |
+
+绑定文件夹的桶对客户端完全透明：接口、签名、列表行为一致，只是对象在 NAS 上就是一个普通文件。
+
+### 4.2 对象键规则
+
+- 按 `/` 分段，禁止空段、`.`、`..`，禁止以 `/` 结尾；
+- 允许中文、空格等 UTF-8 字符，客户端负责 URL 编码（每段编码，保留 `/`）；
+- 同一路径不能既是目录又是对象，冲突返回 `409 KeyConflict`；
+- 删除对象后会自动清理空目录，但不会越过桶根；
+- 绑定文件夹的桶会逐级拒绝符号链接，避免越权读写。
+
+### 4.3 Content-Type 与 ETag
+
+- `PutObject` 的 `Content-Type` 会被保存并在 `GetObject` 时返回，建议客户端显式设置；
+- 内部模式的 ETag 是内容摘要；绑定文件夹模式按文件大小与修改时间生成伪 ETag；
+- `If-Match` / `If-None-Match` 条件请求未实现，不要依赖。
+
+## 5. 权限与公共读
+
+访问密钥在管理端创建，可设置：
+
+| 设置 | 行为 |
+| --- | --- |
+| 不限定桶 | 可访问全部桶，可建桶、删桶、改策略 |
+| 限定桶 | 只能读写指定桶，`ListBuckets` 也只返回这些桶 |
+| 只读 | 只允许 GET / HEAD，写操作返回 `403 AccessDenied` |
+
+桶策略：
+
+- `private`（默认）：所有请求必须签名；
+- `public-read`：匿名 `GET` / `HEAD` 对象可用，适合图床、静态资源；匿名 `PUT`、列桶、删除一律拒绝。
+
+公共读只对“带对象键的 GET/HEAD”生效，`GET /bucket?list-type=2` 仍然需要签名。
+
+## 6. CORS（浏览器直传）
+
+浏览器直接从网页上传或读取对象时，需要配置 CORS。可以在管理端“通用设置 → 跨域与上传限制 → 允许的来源”按行填写域名，也可以用 `PutBucketCors`。
 
 ```json
 {
-  "listen_host": "0.0.0.0",
-  "port": 9100,
-  "socket_path": "/vol1/@appdata/fnos-oss/app.sock",
-  "gateway_prefix": "/app/fnos-oss",
-  "data_dir": "/vol1/@appdata/fnos-oss/data",
-  "region": "us-east-1",
-  "public_endpoint": "https://s3.example.com",
-  "log_level": "info",
-  "max_upload_size": 0
+  "CORSRules": [{
+    "AllowedOrigins": ["https://blog.example.com"],
+    "AllowedMethods": ["GET", "PUT", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }]
 }
 ```
 
-文件不存在时使用默认值；环境变量优先于文件。`linux` 上才会启用 Unix Socket，Windows 会跳过并打印警告。
+生产环境不要使用 `*`，尤其是允许 `PUT` 时。浏览器直传必须使用后端签发的预签名 URL，页面里不能出现 Secret Key。
 
-## 5. 存储布局
+## 7. 预签名 URL
 
-```text
-data/
-  meta.db       bbolt：桶、对象索引、密钥、设置
-  objects/      内部模式的对象内容，按对象键 SHA-256 分片存放
-  uploads/      分段上传会话
-  tmp/          上传临时文件
-```
+私有桶的裸链接返回 `403 AccessDenied`，网页必须使用临时签名 URL。签名在本地用 HMAC 计算，不需要额外请求 NAS。
 
-写入流程：先落临时文件，成功后移动到 `objects/`，所以中断的上传不会留下半截对象。备份时必须先停止服务，再整体复制目录。
-
-### 两种桶存储模式
-
-| 模式 | 触发条件 | 对象位置 | 列表来源 |
-| --- | --- | --- | --- |
-| 内部（默认） | `Bucket.RootPath` 为空 | `data/objects/<桶>/<哈希分片>` | `meta.db` 索引 |
-| 文件夹绑定 | 建桶时传入 `rootPath` | `<RootPath>/<对象键>`，真实文件 | 直接扫描目录 |
-
-文件夹绑定模式由 `internal/store/root.go` 实现：
-
-- 对象键按 `/` 分段校验，拒绝空段、`.`、`..`、以 `/` 结尾的键；逐级 `Lstat` 拒绝符号链接，写入时用安全 `mkdir` 创建父目录，不跟随已有链接。
-- 列表前缀同样拒绝 `.`、`..` 段，防止通过前缀穿越扫描桶外目录。
-- 文件名冲突（同一路径已是目录，或父路径是文件）返回 `ErrKeyConflict`，S3 层映射为 `409 KeyConflict`。
-- 元数据仍存 `meta.db`，但只在大小与修改时间与磁盘一致时采用，否则按扩展名推断 Content-Type 并生成伪 ETag（`<size>-<mtime>`）。
-- 删除对象后会向上清理空目录，但不会越过桶根目录；删除桶不会删除用户目录，且目录非空时拒绝删除。
-- 同一目录不能绑定两个桶（`ErrRootPathInUse`）。
-- 目录用量按目录扫描并缓存 1 分钟，`Stats()` 对两种模式求和。
-
-授权链路：前端通过内嵌的 `@trimjs/web-app` ESM（`assets/trim-sdk.js`）调用 `pickSharedFile`，由飞牛宿主完成管理员共享授权；应用包在 `pack/config/resource` 中声明 `trim.file.sharedAccess`，并在 `pack/manifest` 设 `micro_app=true`。
-
-后端不信任前端传入的路径：启动时读取 `TRIM_DATA_ACCESSIBLE_PATHS`，并在建桶/改绑前调用 `trim.file.getSharedAccessibleFolders` 刷新授权，两者都只保留 `/vol*` 存储卷。桶根必须是已存在、当前应用用户可写、且真实路径位于授权目录内的文件夹；`/tmp`、`/etc` 等系统路径和未授权目录返回 `403`。每次文件读写前都会重新解析桶根并校验，桶根被替换为符号链接时立即失效。
-
-## 6. 管理端 API
-
-所有 `/api/*`（除 `session`）都要求管理员身份。JSON 请求/响应，错误返回 `{ "error": "..." }`。
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/api/session` | 当前用户、版本、是否开发模式 |
-| GET | `/api/overview` | 运行状态、容量、Endpoint、LAN 地址 |
-| GET | `/api/activity?limit=` | 最近活动（默认最多 500 条） |
-| GET | `/api/proxy-events?limit=` | 内置反向代理运行事件（启动、证书、监听故障） |
-| GET | `/api/buckets` | 桶列表（含 `rootPath`） |
-| POST | `/api/buckets` | 新建桶 `{ "name": "photos", "rootPath": "/vol1/share/photos" }`；`rootPath` 省略即为内部模式 |
-| DELETE | `/api/buckets/{name}` | 删除空桶 |
-| GET | `/api/buckets/{name}/objects?prefix=&delimiter=` | 前缀浏览 |
-| GET | `/api/buckets/{name}/object?key=&download=1` | 读取或下载对象 |
-| DELETE | `/api/buckets/{name}/object?key=` | 删除对象 |
-| POST | `/api/buckets/{name}/upload?prefix=` | `multipart/form-data`：`key` + `file` |
-| PATCH | `/api/buckets/{name}/policy` | `{ "policy": "private" \| "public-read" }` |
-| POST | `/api/buckets/{name}/presign` | 为对象生成预签名 URL |
-| GET | `/api/keys` | 密钥列表 |
-| POST | `/api/keys` | 新建密钥 `{ "label": "...", "buckets": ["photos"], "readOnly": false }` |
-| PATCH | `/api/keys/{access}` | 启用 / 停用；调整范围 `{ "enabled": true, "buckets": [...], "readOnly": false }` |
-| DELETE | `/api/keys/{access}` | 删除密钥 |
-| GET | `/api/settings` | 读取设置 |
-| PATCH | `/api/settings` | 修改 CORS、上限制、公网地址 |
-| POST | `/api/presign` | 通用预签名（GET / PUT） |
-
-S3 端口没有管理接口，只有 S3 协议。
-
-## 7. S3 支持范围
-
-- SigV4：Header 签名、预签名 URL（GET / PUT）
-- `aws-chunked` 流式上传与分块验签
-- 桶与对象 CRUD、ListObjects V1 / V2、prefix + delimiter 浏览
-- Range 下载、CopyObject、DeleteObjects、CORS
-- 分段上传：Create / UploadPart / Complete / Abort / ListParts / ListUploads
-- 桶策略：`private`（默认）与 `public-read`（匿名可 GET/HEAD 对象）
-
-不支持：版本控制、生命周期、对象锁、静态网站托管、Bucket Notification、S3 Select、多租户 IAM/ACL、跨节点复制与纠删码。
-
-匿名访问判定在 `internal/s3/handler.go`：桶为 `public-read` 且方法为 GET/HEAD 且带对象键时跳过鉴权。
-
-## 8. 构建与打包
-
-Windows：
-
-```powershell
-.\build.ps1 -Fnpack C:\path\to\fnpack.exe
-.\build.ps1 -Fnpack ... -Arch amd64     # 只构建 x86
-.\build.ps1 -Fnpack ... -SkipFpk        # 只编译不打包
-```
-
-Linux / macOS：
-
-```bash
-FNPACK=/usr/local/bin/fnpack ./build.sh
-ARCHS="amd64:x86" ./build.sh
-```
-
-产物在 `dist/`，文件名里的版本取自 `internal/version/version.go`：
-
-- `fnos-oss_<版本>_x86.fpk`
-- `fnos-oss_<版本>_arm.fpk`
-
-`pack/manifest` 的 `version` 必须与之一致；两个构建脚本都会先校验，不一致直接失败，避免打出“文件名是 1.0.1、应用中心仍显示 1.0.0”的包。
-
-Windows 没有 POSIX 权限位，`fnpack` 会把包内文件打成 `0666`；两个脚本打包后都会运行 `tools/fixfpk`，把 `cmd/*` 与 `app/fnososs` 修正为 `0755`、其余修正为 `0644`，所以 Windows 构建的包可以直接安装。
-
-图标由 `go run ./tools/genicon` 生成到 `pack/ICON.PNG`、`pack/ICON_256.PNG` 与 `pack/app/ui/images/`，几何绘制全部在 Go 里完成，离线可重建。
-
-## 9. 前端约定
-
-- SPA 位于 `internal/webui/assets/`：`index.html`、`app.js`、`app.css`、`favicon.svg`。
-- 没有构建步骤，也没有 CDN；所有图标是内联 SVG。
-- 修改 `app.js` 或 `app.css` 后必须把 `index.html` 里的 `?v=` 递增，否则浏览器会继续使用缓存的旧文件（HTML 是 `no-cache`，静态资源是 `max-age=3600`）。
-- 主题通过 CSS 变量实现，跟随飞牛桌面或系统偏好；手动选择写入 `localStorage`。
-- 代码块配色由 `--code-bg` / `--code-text` / `--code-border` / `--code-copy-*` 控制，浅色与深色主题各定义一套；新增文档样式时不要硬编码深色。
-- “使用说明”页由 `renderGuide()` 渲染，“开发文档”单页由 `renderDocs()` 渲染，两者共用 `.docs-list` / `.docs-steps` / `.docs-faq` 与 `code()`；左侧目录使用 `<details class="guide-toc">`，桌面端默认展开，≤620px 默认收起，点锚点后自动关闭。目录按钮点击后立即高亮，滚动时由 `initTocSpy()` 同步当前章节（`aria-current="true"`）。正文里的端口取自 `/api/overview`。
-- 响应式断点：`1120px` 调整网格，`900px` 切换为抽屉式导航（汉堡按钮 + 遮罩），`620px` 单列布局。
-- 首次渲染前会从父窗口读取 Semi 主题变量，避免闪烁。
-
-## 10. 测试
-
-```bash
-go test ./...
-```
-
-- `internal/s3`：签名、预签名、分块、分段上传
-- `internal/store`：元数据与对象读写
-- `internal/admin`：API 行为与鉴权
-- `tools/fixfpk`：权限修正
-
-前端没有自动化测试，改动后至少验证：桌面与 ≤900px 宽度下的导航、开发文档单页与移动端折叠目录、目录高亮与滚动联动、上传/下载、分享链接多行完整显示，以及反向代理运行事件列表。
-
-## 11. 发布检查清单
-
-1. 更新 `internal/version/version.go` 或构建参数中的版本号。
-2. 更新 `pack/manifest` 的 `version` 与 `changelog`。
-3. 确认 `maintainer` / `maintainer_url`、`distributor` / `distributor_url` 正确。
-4. 递增 `index.html` 里的资源版本 `?v=`。
-5. 运行 `go test ./...`，再执行 `build.ps1` / `build.sh`。
-6. 确认构建输出包含 `fixed and signed`，且发布前用证书验证 `META-INF/signature.json`；未签名的包飞牛无法安装。
-7. 安装 fpk，验证安装向导、端口修改、重启与卸载。
-
-`appname` 与 `desktop_applaunchname` 不要修改：它们决定安装记录、升级路径与数据目录关联。
-
-## 12. 常见问题
-
-- **端口被占用**：进程启动失败，换端口或释放占用。
-- **管理端 403 / 提示从飞牛桌面进入**：缺少网关注入的登录态；本地开发请设置 `OSS_DEV=1`。
-- **签名错误**：确认客户端使用 SigV4、path-style、正确的 Region 与系统时间。
-- **修改端口后客户端连不上**：客户端、反向代理和防火墙都需要同步更新。
-- **分享链接失效**：对象已删除，或签名所用密钥被停用。
-
-## 13. 私有桶与预签名 URL 网页对接
-
-桶策略为 `private` 时，裸链接返回 `403 AccessDenied`，网页必须使用后端签发的临时签名 URL。签名是本地 HMAC 计算，不需要额外请求 NAS。
-
-### 13.1 生成链接
-
-统一参数：
+### 7.1 参数
 
 | 项 | 值 |
 | --- | --- |
-| endpoint | 浏览器实际访问的地址，必须含端口，例如 `https://s3.example.com:7755` |
-| region | 与服务端设置一致，默认 `us-east-1` |
-| 寻址方式 | 必须 path-style |
+| endpoint | `{{ENDPOINT}}`，必须与浏览器实际访问的地址完全一致（含端口） |
+| region | `{{REGION}}` |
+| 寻址方式 | path-style |
 | 有效期 | 1 ~ 604800 秒，页面展示建议 300 ~ 900 秒 |
+
+### 7.2 生成示例
 
 Node.js：
 
@@ -262,15 +242,15 @@ import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const s3 = new S3Client({
-  region: "us-east-1",
-  endpoint: "https://s3.example.com:7755",
+  region: "{{REGION}}",
+  endpoint: "{{ENDPOINT}}",
   forcePathStyle: true,
   credentials: { accessKeyId: AK, secretAccessKey: SK },
 });
 
 const url = await getSignedUrl(
   s3,
-  new GetObjectCommand({ Bucket: "demo-bucket", Key: key }),
+  new GetObjectCommand({ Bucket: "demo", Key: key }),
   { expiresIn: 600 }
 );
 ```
@@ -278,50 +258,16 @@ const url = await getSignedUrl(
 Python：
 
 ```python
-import boto3
-from botocore.config import Config
-
-s3 = boto3.client(
-    "s3",
-    endpoint_url="https://s3.example.com:7755",
-    aws_access_key_id=AK,
-    aws_secret_access_key=SK,
-    region_name="us-east-1",
-    config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
-)
 url = s3.generate_presigned_url(
-    "get_object", Params={"Bucket": "demo-bucket", "Key": key}, ExpiresIn=600
+    "get_object",
+    Params={"Bucket": "demo", "Key": key},
+    ExpiresIn=600,
 )
 ```
 
-Go：
+上传用的预签名（PUT）同理，把 `GetObjectCommand` 换成 `PutObjectCommand`，或 `generate_presigned_url("put_object", ...)`。
 
-```go
-client := s3.NewFromConfig(cfg, func(o *s3.Options) {
-    o.BaseEndpoint = aws.String("https://s3.example.com:7755")
-    o.UsePathStyle = true
-})
-req, _ := s3.NewPresignClient(client).PresignGetObject(ctx,
-    &s3.GetObjectInput{Bucket: aws.String("demo-bucket"), Key: aws.String(key)},
-    s3.WithPresignExpires(10*time.Minute),
-)
-```
-
-PHP：
-
-```php
-$s3 = new Aws\S3\S3Client([
-    'version' => 'latest',
-    'region' => 'us-east-1',
-    'endpoint' => 'https://s3.example.com:7755',
-    'use_path_style_endpoint' => true,
-    'credentials' => ['key' => AK, 'secret' => SK],
-]);
-$cmd = $s3->getCommand('GetObject', ['Bucket' => 'demo-bucket', 'Key' => $key]);
-$url = (string) $s3->createPresignedRequest($cmd, '+10 minutes')->getUri();
-```
-
-### 13.2 前端使用
+### 7.3 前端使用
 
 ```js
 const { url } = await fetch("/api/file-url?key=" + encodeURIComponent(key))
@@ -331,174 +277,195 @@ img.src = url;
 
 - 链接过期或加载失败时重新请求业务后端；
 - 数据库只保存对象键，不保存签名 URL；
-- 批量列表一次签完，不要每张图单独请求。
+- 批量列表一次签完，不要每张图单独请求；
+- 签名 URL 在有效期内等同公开，谁拿到都能访问，用户级权限必须在业务后端判断。
 
-### 13.3 内置反向代理
+### 7.4 签名匹配的三个前提
 
-如果不想额外安装 Lucky / Nginx，可以在管理端左侧「系统 → 反向代理」启用一个 HTTPS 入口：
+1. `endpoint` 与浏览器地址一致，包括端口；
+2. 反向代理保留原始 `Host`（含端口），不要改成后端地址；
+3. 只签 `host`，不要附加 `content-type`、`acl` 等参数；URL 中任何字符变化都会 `SignatureDoesNotMatch`。
 
-1. 在证书列表中选择一张来自飞牛「系统设置 → 证书管理」的证书；证书、私钥和续期都由飞牛系统维护，应用不要求填写 PEM 路径。
-2. 填写 HTTPS 端口，默认 `9443`，不能与 S3 端口相同；使用 `443` 时分享链接会省略端口。
-3. 保存后重启应用生效。启用后「公网 / 反向代理地址」会自动设为证书域名与端口，不需要在设置页手填。
-4. 应用每 30 秒检查并重载证书，ACME 续期后无需重新配置；证书目录结构为 `ssls/<域名>/<时间戳>/fullchain.crt`，旧时间戳目录不可读时会自动回退到最新可读目录。
-5. 该入口与 S3 端口共用同一套 S3 API，不需要再做端口转发或额外跳转。
+## 8. 分段上传
 
-内置入口会为每个响应加上 `X-Debug-Host`，值是服务端实际收到的 Host，可用来确认域名与端口是否完整：
-
-```bash
-curl -sI "https://s3.example.com:9443/demo-bucket/uploads/a.jpg" | grep -i x-debug-host
-# X-Debug-Host: s3.example.com:9443
+```text
+POST   /bucket/key?uploads                    → UploadId
+PUT    /bucket/key?partNumber=N&uploadId=...  → ETag
+POST   /bucket/key?uploadId=...               → Complete，body 为 <CompleteMultipartUpload>
+DELETE /bucket/key?uploadId=...               → Abort
+GET    /bucket/key?uploadId=...               → ListParts
 ```
 
-只应把内置入口或原 S3 端口其中一个暴露到公网，不要同时映射。
+- 分片号 1 ~ 10000，单片建议 ≥ 5 MiB（最后一片可更小，SDK 通常强制）；
+- `CompleteMultipartUpload` 中的 ETag 不要带双引号；
+- 分片必须按升序提交，且包含所有已上传分片，否则返回 `InvalidPart` / `InvalidPartOrder`；
+- 失败或超时先 `AbortMultipartUpload`，避免残留分片占用磁盘；
+- 单片大小受管理端“单对象最大大小”限制，0 表示不限制。
 
-### 13.4 外部反向代理：Nginx
+示例（boto3）：
+
+```python
+mp = s3.create_multipart_upload(Bucket="demo", Key="video/big.mp4")
+parts = []
+with open("big.mp4", "rb") as f:
+    for i, chunk in enumerate(iter(lambda: f.read(16 * 1024 * 1024), b""), start=1):
+        r = s3.upload_part(Bucket="demo", Key="video/big.mp4",
+                           UploadId=mp["UploadId"], PartNumber=i, Body=chunk)
+        parts.append({"PartNumber": i, "ETag": r["ETag"]})
+s3.complete_multipart_upload(Bucket="demo", Key="video/big.mp4",
+                             UploadId=mp["UploadId"], MultipartUpload={"Parts": parts})
+```
+
+## 9. HTTPS 与反向代理
+
+### 9.1 内置反向代理
+
+管理端“连接与网络 → 反向代理”可以直接启用一个 HTTPS 入口，证书来自飞牛“系统设置 → 证书管理”：
+
+1. 选择证书，填写 HTTPS 端口（默认 9443，使用 443 时链接省略端口）；
+2. 保存后重启应用生效；
+3. 启用后“公网 / 反向代理地址”自动变成证书域名，分享链接和预签名都会使用该地址。
+
+### 9.2 外部反向代理
+
+Nginx 关键配置：
 
 ```nginx
 server {
     listen 443 ssl;
-    listen [::]:443 ssl;
     server_name s3.example.com;
 
     ssl_certificate     /path/to/fullchain.pem;
     ssl_certificate_key /path/to/privkey.pem;
 
-    client_max_body_size 0;
+    client_max_body_size 0;          # 不限制请求体
     proxy_http_version 1.1;
     proxy_request_buffering off;
 
     location / {
         proxy_pass http://127.0.0.1:9100;
-        proxy_set_header Host $http_host;
+        proxy_set_header Host $http_host;   # 必须保留端口
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
-        add_header X-Debug-Host $http_host always;
     }
 }
 ```
 
-`$http_host` 会保留客户端请求里的域名与端口；不要用 `$host`（会丢掉端口）。`add_header X-Debug-Host` 仅用于排查，确认后可以删除。大文件上传需要关闭请求缓冲并放宽超时，否则会出现 413 或提前断开。
+- 用 `$http_host`，不要用 `$host`（会丢端口，导致预签名失败）；
+- 客户端遇到 `SignatureDoesNotMatch` 时，先核对服务端实际收到的 Host；
+- 只暴露一个入口（内置反代或外部反代），不要同时映射；
+- 反向代理只转发 S3 端口，管理端 `/app/fnos-oss` 由飞牛网关负责鉴权，不要暴露到公网。
 
-### 13.5 外部反向代理：Lucky 的 Host 设置
-
-Lucky 默认会把 Host 的端口去掉再转发，导致预签名链接返回 `SignatureDoesNotMatch`。必须显式传递 Host：
-
-1. 子规则操作模式切到「定制模式」。
-2. 确认「使用目标地址 Host 请求头」处于关闭状态（开启后 Host 会变成后端地址）。
-3. 在「高级设置」里任选一种方式：
-
-自定义配置：
-
-```nginx
-proxy_set_header Host $http_host;
-```
-
-或在「HTTP 后端请求头」新增一条：
-
-| 名称 | 值 |
-| --- | --- |
-| `Host` | `$http_host` |
+Lucky 的配置同理：Web 服务 → 添加子规则，前端填域名并开启 HTTPS，后端填 `http://127.0.0.1:9100`，开启路径透传，并关闭“使用目标地址 Host 请求头”。
 
 ![Lucky 高级设置：HTTP 后端请求头与自定义配置](lucky-host.svg)
 
 图中同时演示了「后端请求头」和「自定义配置」两种写法，实际配置任选一种即可。
 
-4. 调试时可临时加一行，确认实际转发的 Host：
+## 10. 错误码
 
-```nginx
-add_header X-Debug-Host $http_host always;
+服务端返回 S3 风格 XML：
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Error>
+  <Code>SignatureDoesNotMatch</Code>
+  <Message>The request signature we calculated does not match the signature you provided.</Message>
+  <Resource>/demo/photos/a.jpg</Resource>
+  <RequestId>...</RequestId>
+</Error>
+```
+
+| HTTP | Code | 常见原因 |
+| --- | --- | --- |
+| 400 | `RequestTimeTooSkewed` | 客户端与服务端时间偏差过大 |
+| 400 | `InvalidArgument` | 参数非法，如分片号越界 |
+| 400 | `InvalidPart` / `InvalidPartOrder` | ETag 不匹配或分片顺序错误 |
+| 400 | `EntityTooLarge` | 超过单对象或单请求限制 |
+| 403 | `AccessDenied` | 私有桶裸访问、密钥无权限、只读密钥写操作 |
+| 403 | `SignatureDoesNotMatch` | Host、端口、路径或查询参数与签名不一致 |
+| 403 | `InvalidAccessKeyId` | Key 不存在或已停用 |
+| 404 | `NoSuchKey` | 对象不存在 |
+| 404 | `NoSuchBucket` | 桶不存在 |
+| 404 | `NoSuchUpload` | UploadId 不存在或已结束 |
+| 409 | `KeyConflict` | 路径已被目录或文件占用 |
+| 501 | `NotImplemented` | 使用了未实现的操作 |
+
+处理建议：按 XML 里的 `<Code>` 分支，而不是只看 HTTP 状态码；`AccessDenied` 与 `SignatureDoesNotMatch` 的区别决定是改权限还是改 Host/时间。
+
+## 11. 常见客户端配置
+
+### 11.1 rclone
+
+```ini
+[fnos-oss]
+type = s3
+provider = Other
+access_key_id = AK
+secret_access_key = SK
+endpoint = {{ENDPOINT}}
+region = {{REGION}}
+force_path_style = true
 ```
 
 ```bash
-curl -sI "https://s3.example.com:7755/demo-bucket/uploads/a.jpg" | grep -i x-debug-host
-# X-Debug-Host: s3.example.com:7755
+rclone lsd fnos-oss:
+rclone copy ./data fnos-oss:demo/data
+rclone mount fnos-oss:demo Z: --vfs-cache-mode writes
 ```
 
-确认后删除该调试头。保存配置后关闭再打开 Web 服务规则，并重新生成预签名链接。
-
-### 13.6 注意事项
-
-1. `endpoint` 必须与浏览器地址完全一致，包括端口；反向代理必须保留原始 Host（含端口）。启用内置反向代理后，公网地址会自动使用所选证书域名与监听端口，不需要手动对齐。
-2. SDK 必须开启 path-style（`forcePathStyle` / `addressing_style: path` / `use_path_style_endpoint`）。
-3. 只签 `host`，不要附加 `content-type`、`acl` 等参数。
-4. Secret Key 只能放在服务端，前端不得参与签名计算。
-5. 签名 URL 在有效期内等同公开，谁拿到都能访问；用户级权限必须在业务后端判断。
-6. 签名 URL 绑定 host、路径和查询参数，任何字符改动都会 `SignatureDoesNotMatch`。
-
-### 13.7 验收
+### 11.2 AWS CLI
 
 ```bash
-# 私有桶裸链接：403
-curl -sI "https://s3.example.com:7755/demo-bucket/uploads/a.jpg" | head -1
-
-# 新签名链接：200
-curl -sI "https://s3.example.com:7755/demo-bucket/uploads/a.jpg?X-Amz-..." | head -1
+aws --endpoint-url {{ENDPOINT}} s3 ls
+aws --endpoint-url {{ENDPOINT}} s3 cp ./a.jpg s3://demo/photos/a.jpg
 ```
 
-错误码：
+### 11.3 S3 Browser / Cyberduck
 
-| Code | 含义 |
-| --- | --- |
-| `AccessDenied` | 私有桶裸访问，或链接已过期 |
-| `SignatureDoesNotMatch` | host、路径或参数与签名不一致 |
-| `InvalidAccessKeyId` | Key 不存在或已停用 |
-| `RequestTimeTooSkewed` | 客户端与服务端时间偏差过大 |
-| `NoSuchKey` | 对象不存在 |
+- Endpoint 填 `{{ENDPOINT}}`，不要带 `/app/fnos-oss`；
+- 必须勾选 “Path style / 路径风格寻址”；
+- Region 填 `{{REGION}}`；
+- 使用 HTTP 时关闭 “SSL/TLS”。
 
-## 14. 客户端案例：Typecho 博客插件
+### 11.4 PicGo / 图床
+
+- 选择 S3 兼容插件；
+- Endpoint、Region、Bucket、AK/SK 同上；
+- 自定义域名填“公网 Endpoint + 桶名”，或保持公共读使用直链；
+- 私有桶请使用预签名或由业务后端代理。
+
+### 11.5 Typecho 博客插件
 
 开源插件：<https://github.com/Contribuv/Typecho-fnos-oss>
 
-把 Typecho 的附件直接写入 fnos-oss，支持直链、预签名、代理三种访问方式。
+- 适用 Typecho 1.3.x，PHP 7.4+，需要 `curl` 扩展；
+- 支持直链、预签名、代理三种访问方式，大于 64 MB 自动分段（单段 16 MB）；
+- 配置项与 Endpoint 规则同上，安装后点“测试连接”自检。
 
-- 适用 Typecho 1.3.x，PHP 7.4+，需要 `curl` 扩展
-- 纯 PHP 实现 SigV4，不依赖 Composer / AWS SDK
-- 支持大于 64 MB 的分段上传（单段 16 MB）、删除、替换、失败回退本地
+## 12. 对接验收清单
 
-### 14.1 安装
+- [ ] `ListBuckets` 返回授权范围内的桶
+- [ ] `CreateBucket` 成功（受限密钥应被拒绝）
+- [ ] `PutObject` 上传 JPG / PNG，`Content-Type` 正确
+- [ ] `GetObject` 能下载，并支持 `Range: bytes=0-1023`
+- [ ] `ListObjectsV2` 的 `Prefix` 与 `Delimiter=/` 行为正确
+- [ ] `DeleteObject` 与 `DeleteObjects` 正常
+- [ ] `CopyObject` 能复制到另一个键
+- [ ] 预签名 GET 在有效期内可访问，过期后返回 403
+- [ ] ≥ 100 MiB 文件分段上传成功，ETag 校验一致
+- [ ] `public-read` 桶匿名 GET 成功，`private` 桶裸链返回 403
+- [ ] 浏览器直传的 CORS 预检通过（`OPTIONS` 返回 204）
+- [ ] 20 个并发上传 / 下载不报错
 
-1. 从插件仓库 Releases 下载 `FnosOss-1.0.0.zip`。
-2. 解压后把 `FnosOss` 目录放入 Typecho 的 `usr/plugins/`。
-3. 后台「控制台 → 插件」启用，填写配置，点「测试连接」自检。
+## 13. 给 AI 的实现提示
 
-### 14.2 fnos-oss 侧准备
-
-| 项 | 值 |
-| --- | --- |
-| 存储桶 | `typecho`（可自定义） |
-| 访问密钥 | 绑定该桶；如果开启自动建桶，需要全部桶 |
-| 直链模式 | 桶设为 `public-read` |
-| 预签名 / 代理 | 桶保持 `private` |
-
-### 14.3 配置项
-
-| 配置 | 说明 |
-| --- | --- |
-| Endpoint | `http://内网IP:9100`，不要带 `/app/fnos-oss` |
-| 公网 Endpoint | `https://file.example.com:7755`，留空则使用 Endpoint |
-| Region | `us-east-1`，与服务端一致 |
-| 对象前缀 | 默认 `typecho`，键形如 `typecho/2026/11/xxxx.png` |
-| 访问方式 | `direct` / `presign` / `proxy` |
-| 预签名有效期 | 60–604800 秒，默认 86400 |
-| 失败回退本地 | 建议开启 |
-| 自动创建存储桶 | 开启时密钥不能限制到单个桶 |
-
-### 14.4 访问方式对比
-
-| 方式 | 桶策略 | 链接有效期 | 流量 |
-| --- | --- | --- | --- |
-| 直链 | `public-read` | 永久 | 直连 S3 |
-| 预签名 | `private` | 60–604800 秒 | 直连 S3 |
-| 代理 | `private` | 稳定（带签名） | 经过 PHP |
-
-### 14.5 注意事项
-
-- 切换访问方式只影响新附件，正文里的旧链接不会自动改写。
-- 停用插件后 `oss://` 附件无法解析；卸载插件不会删除桶内对象。
-- 附件记录保存为 `oss://桶名/对象键`，由插件转换成可访问 URL。
-- Secret Key 保存在 Typecho options 表，数据库备份会包含它。
-- 反向代理必须保留原始 Host（含端口），否则预签名链接会签名不匹配。
-- 完整说明与常见问题以插件仓库 README 为准。
+- 先实现“上传、下载、列表、删除、预签名”五个接口，再补分片与批量删除；
+- 生成代码后先用 `ListBuckets`、`PutObject`、`GetObject` 做冒烟测试；
+- 所有错误按 XML `<Code>` 分支处理，不要只判断 HTTP 状态码；
+- 业务后端保存对象键，不保存签名 URL；前端通过后端拿链接；
+- 上传时显式设置 `Content-Type`，下载时保留服务端返回的 `Content-Type`；
+- 给用户展示进度时，按分片粒度更新，不要等整个文件传完；
+- 大文件失败重试只重传失败的分片；
+- Endpoint 是 `{{ENDPOINT}}`，不要写成管理端地址。
