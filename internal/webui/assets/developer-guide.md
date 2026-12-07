@@ -459,7 +459,7 @@ aws --endpoint-url {{ENDPOINT}} s3 cp ./a.jpg s3://demo/photos/a.jpg
 - [ ] 浏览器直传的 CORS 预检通过（`OPTIONS` 返回 204）
 - [ ] 20 个并发上传 / 下载不报错
 
-## 13. 给 AI 的实现提示
+## 13. AI 辅助对接
 
 - 先实现“上传、下载、列表、删除、预签名”五个接口，再补分片与批量删除；
 - 生成代码后先用 `ListBuckets`、`PutObject`、`GetObject` 做冒烟测试；

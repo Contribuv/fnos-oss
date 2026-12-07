@@ -1166,7 +1166,7 @@ TLS             局域网 http，公网请使用 https 反代`,
       </div>
       <div class="stack">
         <div class="card">
-          <div class="card-head"><h2>HTTPS 入口</h2><span class="badge ${draft.enabled ? "ok" : ""}">${draft.enabled ? "已启用" : "未启用"}</span></div>
+          <div class="card-head"><h2>HTTPS 入口</h2><span class="badge ${draft.enabled ? "ok" : ""}" id="proxy-state-badge">${draft.enabled ? "已启用" : "未启用"}</span></div>
           <div class="card-body">
             <div class="grid2-even">
               <div class="field">
@@ -1182,13 +1182,13 @@ TLS             局域网 http，公网请使用 https 反代`,
             <div class="divider"></div>
             <div class="field">
               <span class="field-label">自动接管的公网地址</span>
-              <div class="auto-address"><span class="mono" id="proxy-endpoint-preview">${esc(preview)}</span><span class="badge primary">${draft.enabled ? "已自动接管" : "启用后生效"}</span></div>
+              <div class="auto-address"><span class="mono" id="proxy-endpoint-preview">${esc(preview)}</span><span class="badge primary" id="proxy-takeover-badge">${draft.enabled ? "已自动接管" : "启用后生效"}</span></div>
               <div class="help">启用后「公网 / 反向代理地址」会自动使用该地址，无需在外部反向代理处手填。</div>
             </div>
             <div class="callout" style="margin-top:14px">端口、证书或开关变更后需要重启应用才会重新监听；保存后按提示重启。</div>
           </div>
         </div>
-        <div class="card">
+        <div class="card" data-proxy-panel="cert"${draft.enabled ? "" : " hidden"}>
           <div class="card-head"><h2>飞牛证书</h2><span class="badge">${usable.length ? `可选择 ${usable.length} 张` : "无可用证书"}</span></div>
           <div class="card-body">
             <p class="muted tiny" style="margin-top:0">证书来自飞牛 <b>系统设置 → 证书管理</b>。应用每 30 秒自动读取最新证书，续期后无需重新配置。</p>
@@ -1196,14 +1196,14 @@ TLS             局域网 http，公网请使用 https 反代`,
             ${certs.length ? `<div class="help" style="margin-top:10px">灰色卡片表示证书已过期或当前运行用户无法读取私钥，修复后刷新即可选择。</div>` : ""}
           </div>
         </div>
-        <div class="card">
+        <div class="card" data-proxy-panel="events"${draft.enabled ? "" : " hidden"}>
           <div class="card-head"><h2>运行事件</h2><div class="log-tools"><span class="badge">${logs.length ? `最近 ${logs.length} 条` : "暂无事件"}</span><button class="btn btn-sm" data-act="refresh-proxy-events">${icon("refresh")}刷新</button></div></div>
           <div class="card-body">
             <p class="muted tiny" style="margin-top:0">只记录内置 HTTPS 入口的启动、证书加载与监听故障，不记录逐条访问请求。重启应用后重新开始记录。</p>
             <div id="proxy-events">${proxyEventsBody(logs)}</div>
           </div>
         </div>
-        <div class="card">
+        <div class="card" data-proxy-panel="external"${draft.enabled ? " hidden" : ""}>
           <div class="card-head"><h2>外部反向代理</h2><span class="badge">可选</span></div>
           <div class="card-body">
             <p class="muted tiny" style="margin-top:0">也可以继续使用 Lucky / Nginx 等外部工具。关键只有两点：Host 原样透传、请求体不设上限。</p>
@@ -1229,6 +1229,22 @@ TLS             局域网 http，公网请使用 https 反代`,
         </div>
       </div>`);
     document.getElementById("proxy-port")?.addEventListener("input", updateProxyPreview);
+    // 未启用时只需要开关、端口和外部反代地址；勾选后再展开证书与运行事件。
+    const proxyToggle = document.getElementById("proxy-enabled");
+    proxyToggle?.addEventListener("change", () => {
+      const on = !!proxyToggle.checked;
+      const badge = document.getElementById("proxy-state-badge");
+      if (badge) {
+        badge.textContent = on ? "已启用" : "未启用";
+        badge.className = `badge${on ? " ok" : ""}`;
+      }
+      const takeover = document.getElementById("proxy-takeover-badge");
+      if (takeover) takeover.textContent = on ? "已自动接管" : "启用后生效";
+      document.querySelectorAll("[data-proxy-panel]").forEach((panel) => {
+        const external = panel.dataset.proxyPanel === "external";
+        panel.hidden = on ? external : !external;
+      });
+    });
     setCrumb();
   }
 
@@ -2237,10 +2253,10 @@ sudo systemctl status frpc`)}
     const toc = guideToc(md);
     page(`
       <div class="page-head">
-        <div><h1>开发文档</h1><p>客户端如何用 S3 API 对接本服务 · 下载的 Markdown 已填入当前地址，可直接交给 AI 生成代码</p></div>
+        <div><h1>开发文档</h1><p>客户端如何用 S3 API 对接本服务 · 下载的开发文档已填入当前地址，可直接交给 AI 生成代码</p></div>
         <div class="head-actions">
           <a class="btn" href="#/guide">${icon("info")}使用说明</a>
-          <button class="btn btn-primary" data-act="download-guide" title="自动填入当前 Endpoint / Region，可直接交给 AI 生成对接代码">${icon("download")}下载 Markdown</button>
+          <button class="btn btn-primary" data-act="download-guide" title="自动填入当前 Endpoint / Region，可直接交给 AI 生成对接代码">${icon("download")}下载开发文档</button>
         </div>
       </div>
       <div class="guide-layout">
@@ -2273,7 +2289,7 @@ sudo systemctl status frpc`)}
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    toast("已下载对接文档，可直接交给 AI 使用", "ok");
+    toast("已下载开发文档，可直接交给 AI 使用", "ok");
   }
 
   // ------------------------------------------------------------- cases

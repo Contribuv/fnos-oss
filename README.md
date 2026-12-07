@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.34-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.34)
+[![Version](https://img.shields.io/badge/version-1.0.35-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.35)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -71,8 +71,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.34_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.34_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.35_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.35_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -226,20 +226,26 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.34 · 2026-12-08
+### v1.0.35 · 2026-12-08
+
+- 「反向代理」页按开关联动：只有勾选“启用内置反向代理”后才显示“飞牛证书”和“运行事件”，启用时隐藏“外部反向代理”卡片，避免两套方案同时出现
+- 开发文档第 13 章标题改为“AI 辅助对接”，目录同步更新
+- 「下载 Markdown」按钮改为「下载开发文档」，页面说明与下载提示同步调整
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.34 · 2026-12-08
 
 - 侧栏「对接案例」改为独立页面，不再跳转到开发文档锚点；开发文档内仍保留 Typecho 插件案例，两处内容一致
 - 侧栏重新分组：概览、存储桶、访问密钥归入“存储管理”，连接配置、反向代理、网络安全归入“连接与网络”，通用设置等归入“系统”
 - 精简重复信息：「通用设置」移除与连接配置重复的“连接与地址”卡片，公网 / 反向代理地址移到「反向代理 → 外部反向代理」，CORS 与上传限制合并为一张卡片
 - 滚动条默认完全隐藏，只有滚动时短暂显示、停止 0.9 秒后自动收回，悬停滑块仍可拖动
-- 「开发文档」页面改为直接渲染客户端对接文档（S3 API），与「下载 Markdown」共用同一份内容，不再混入源码结构、构建发布等二次开发说明
+- 「开发文档」页面改为直接渲染客户端对接文档（S3 API），与「下载开发文档」共用同一份内容，不再混入源码结构、构建发布等二次开发说明
 - 对接文档重写为 13 章：连接参数、Python/Node/Go/PHP/Java/awscli 示例、支持的操作、桶与对象语义、权限、CORS、预签名、分段上传、反向代理、错误码、常见客户端配置、验收清单与给 AI 的实现提示；下载时自动填入当前实例地址，可直接交给 AI 生成对接代码
 - 修复连接配置页只读参数行（签名版本、寻址方式、传输加密）没有复制按钮导致右对齐错位的问题，数值与带按钮的行落在同一条竖线上
 - 修复并排卡片高度不齐的问题：双栏卡片恢复等高，顶部和底部对齐，正文撑满剩余高度
 - 修复 README 历史版本折叠区重复嵌套 `<details>` 的问题
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.33 · 2026-12-08
 
@@ -259,9 +265,6 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 - 每次文件读写、删除、列表和用量统计前重新解析桶根并校验授权；逐级 `Lstat` 拒绝符号链接，桶根被替换为符号链接时立即失效
 - 后端启动时合并 `TRIM_DATA_ACCESSIBLE_PATHS` 与 `trim.file.getSharedAccessibleFolders`，建桶/改绑前自动刷新授权，只保留 `/vol*`
 - 管理端对未授权目录返回 `403` 并提示到「可访问文件」授权；S3 对应返回 `AccessDenied`
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.31 · 2026-12-06
 
