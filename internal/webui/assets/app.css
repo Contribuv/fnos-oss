@@ -100,6 +100,32 @@ a { color: var(--primary); text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 ::selection { background: rgba(52, 104, 245, .2); }
 
+/* ---------------------------------------------------------------- scrollbars */
+/* 管理端以 iframe 形式嵌在飞牛桌面里，系统默认滚动条又宽又深，和卡片式界面
+   格格不入。这里统一成细滚动条：透明轨道 + 半透明圆角滑块，悬停时加深。
+   Firefox 用标准属性，WebKit/Blink 用伪元素；分开写是为了避免 Chromium
+   因为设置了 scrollbar-color 而忽略圆角伪元素样式。 */
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-3) 38%, transparent) transparent;
+  }
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-3) 38%, transparent);
+  border-radius: 999px;
+  /* 透明边框让滑块看起来更细，同时保留 8px 的可点区域。 */
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-3) 62%, transparent);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-corner { background: transparent; }
+
 /* ---------------------------------------------------------------- boot */
 .boot {
   position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
@@ -348,6 +374,10 @@ body.nav-lock { overflow: hidden; }
 .kv { display: grid; gap: 0; }
 .kv .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px dashed var(--border); min-width: 0; }
 .kv .row:last-child { border-bottom: 0; }
+/* 首行/末行不再叠加额外的 10px，让卡片内容真正贴齐 card-body 的 18px 内间距。
+   否则相邻卡片的正文会比首行文字高 10px，PC 端看起来“靠上、没铺满”。 */
+.kv > .row:first-child { padding-top: 0; }
+.kv > .row:last-child { padding-bottom: 0; }
 .kv .k { color: var(--text-2); font-size: 12.5px; display: flex; align-items: center; gap: 7px; }
 .kv .k svg { width: 14px; height: 14px; opacity: .6; }
 .kv .v { text-align: right; min-width: 0; font-size: 12.5px; display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
@@ -365,8 +395,10 @@ body.nav-lock { overflow: hidden; }
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; line-height: 1.65;
 }
 .copy-field .btn { flex: none; }
-.copy-actions { display: flex; justify-content: flex-end; margin-top: 2px; }
+.copy-actions { display: flex; justify-content: flex-start; margin-top: 2px; }
 .copy-actions + .help { margin-top: 8px; }
+.code-note { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.code-note .btn { flex: none; }
 .code-block { position: relative; background: var(--code-bg); color: var(--code-text); border-radius: 10px; padding: 14px 16px; overflow: auto; border: 1px solid var(--code-border); }
 .code-block pre { margin: 0; font-family: var(--mono); font-size: 12px; line-height: 1.7; white-space: pre; }
 /* Feedback info contains a long user-agent string; wrap it on small screens
@@ -459,6 +491,16 @@ body.nav-lock { overflow: hidden; }
 .method.PUT, .method.POST { background: var(--primary-soft); color: var(--primary); }
 .method.DELETE { background: var(--danger-soft); color: var(--danger); }
 .path-cell { font-family: var(--mono); font-size: 11.5px; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 访问日志：请求路径默认省略，悬停通过 title 查看完整内容。
+   table-layout: fixed + 固定列宽，长 URL 不会再把表格撑出一条横向滚动条。 */
+.activity-table { table-layout: fixed; }
+.activity-table th:nth-child(1), .activity-table td:nth-child(1) { width: 88px; }
+.activity-table th:nth-child(3), .activity-table td:nth-child(3) { width: 64px; }
+.activity-table th:nth-child(4), .activity-table td:nth-child(4) { width: 76px; }
+.activity-req { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.activity-req .method { flex: none; }
+.activity-req .path-cell { flex: 1 1 auto; min-width: 0; max-width: none; }
 
 /* Keys table: long credentials must stay on one line and the table scrolls
    instead of squeezing every column into a vertical stack. */
@@ -764,6 +806,13 @@ body.nav-lock { overflow: hidden; }
   .kv .row { flex-direction: column; align-items: flex-start; gap: 3px; }
   .kv .v { justify-content: flex-start; text-align: left; }
   .hide-sm { display: none !important; }
+  /* 访问日志在手机上不再横向滚动：隐藏耗时列，请求路径换行完整显示。 */
+  .activity-table { table-layout: auto; }
+  .activity-req { align-items: flex-start; flex-wrap: wrap; }
+  .activity-req .path-cell {
+    flex: 0 0 100%; white-space: normal; overflow: visible;
+    text-overflow: clip; overflow-wrap: anywhere;
+  }
   .modal { border-radius: 12px; }
   .modal.docs { max-height: 92vh; }
   .modal-head { padding: 15px 16px 0; }

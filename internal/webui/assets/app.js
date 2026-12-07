@@ -22,6 +22,8 @@
     activity: [],
     revealedSecrets: new Set(),
     connectTab: "aws",
+    // 客户端示例默认只展示占位符，避免真实 Secret Key 直接出现在页面/截图里。
+    connectReveal: false,
     // Dismissal must survive new tabs and fnOS desktop sessions; sessionStorage
     // made the warning reappear every time the console was reopened.
     bannerDismissed: localStorage.getItem("fnos-oss-banner-dismissed") === "1",
@@ -328,6 +330,7 @@
       ["settings", "通用设置", "settings"],
       ["guide", "使用说明", "info"],
       ["docs", "开发文档", "book"],
+      ["docs?section=client", "对接案例", "plug"],
       ["feedback", "意见反馈", "feedback"],
     ];
     const item = ([r, label, ic]) =>
@@ -389,8 +392,14 @@
   }
 
   function updateNav() {
+    // “对接案例”和“开发文档”都指向 #/docs，用 section 参数区分高亮。
+    const onCases = state.route === "docs" && /[?&]section=client/.test(location.hash);
     app.querySelectorAll("[data-nav]").forEach((el) => {
-      el.classList.toggle("active", el.dataset.nav === state.route);
+      const nav = el.dataset.nav || "";
+      const on = nav === "docs?section=client"
+        ? onCases
+        : nav === state.route && !(nav === "docs" && onCases);
+      el.classList.toggle("active", on);
     });
   }
 
@@ -531,7 +540,7 @@
           </div>
           <div class="card">
             <div class="card-head"><h2>最近活动</h2><span class="hint tiny">仅保留最近 500 条</span></div>
-            ${state.activity.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>时间</th><th>请求</th><th>状态</th><th style="text-align:right">耗时</th></tr></thead><tbody>
+            ${state.activity.length ? `<div class="table-wrap"><table class="table activity-table"><thead><tr><th>时间</th><th>请求</th><th>状态</th><th class="hide-sm" style="text-align:right">耗时</th></tr></thead><tbody>
               ${state.activity.map(activityRow).join("")}
             </tbody></table></div>` : `<div class="empty"><div class="e-icon">${icon("activity")}</div><b>暂无请求</b><p>使用 S3 客户端连接后，请求会显示在这里。</p></div>`}
           </div>
@@ -570,11 +579,12 @@
 
   function activityRow(a) {
     const ok = Number(a.status) >= 200 && Number(a.status) < 400;
+    const full = `${a.method || ""} ${a.path || ""}`.trim();
     return `<tr>
       <td class="dim nowrap">${fmtAgo(a.time)}</td>
-      <td><div style="display:flex;align-items:center;gap:6px;min-width:0"><span class="method ${esc(a.method)}">${esc(a.method)}</span><span class="path-cell">${esc(a.path)}</span></div></td>
+      <td><div class="activity-req" title="${esc(full)}"><span class="method ${esc(a.method)}">${esc(a.method)}</span><span class="path-cell">${esc(a.path)}</span></div></td>
       <td><span class="activity-status ${ok ? "" : "err"}">${esc(a.status || "—")}</span></td>
-      <td class="dim nowrap" style="text-align:right">${fmtMs(a.duration)}</td>
+      <td class="dim nowrap hide-sm" style="text-align:right">${fmtMs(a.duration)}</td>
     </tr>`;
   }
 
@@ -822,12 +832,17 @@
     state.keys = keys.items || [];
     const endpoint = ov.publicEndpoint || ov.endpoint;
     const enabled = state.keys.filter((k) => k.enabled);
-    const k = enabled[0] || state.keys[0] || { accessKey: "YOUR_ACCESS_KEY", secretKey: "YOUR_SECRET_KEY" };
+    const k = enabled[0] || state.keys[0] || { accessKey: "", secretKey: "" };
     const region = ov.region || "us-east-1";
+    // Secret Key 等同密码：示例默认只放占位符，用户主动点“显示密钥”才填入真实值，
+    // 避免页面被截图、录屏或共享时把凭据一起带出去。
+    const reveal = !!state.connectReveal && !!k.accessKey;
+    const ak = reveal ? k.accessKey : "<ACCESS_KEY_ID>";
+    const sk = reveal ? k.secretKey : "<SECRET_KEY>";
     const snippets = {
       aws: `# AWS CLI v2
-export AWS_ACCESS_KEY_ID='${k.accessKey}'
-export AWS_SECRET_ACCESS_KEY='${k.secretKey}'
+export AWS_ACCESS_KEY_ID='${ak}'
+export AWS_SECRET_ACCESS_KEY='${sk}'
 export AWS_DEFAULT_REGION='${region}'
 
 aws --endpoint-url ${endpoint} s3 ls
@@ -838,8 +853,8 @@ aws --endpoint-url ${endpoint} s3 presign s3://mybucket/photos/photo.jpg --expir
 [fnos-oss]
 type = s3
 provider = Other
-access_key_id = ${k.accessKey}
-secret_access_key = ${k.secretKey}
+access_key_id = ${ak}
+secret_access_key = ${sk}
 endpoint = ${endpoint}
 region = ${region}
 force_path_style = true
@@ -854,8 +869,8 @@ from botocore.config import Config
 s3 = boto3.client(
     "s3",
     endpoint_url="${endpoint}",
-    aws_access_key_id="${k.accessKey}",
-    aws_secret_access_key="${k.secretKey}",
+    aws_access_key_id="${ak}",
+    aws_secret_access_key="${sk}",
     region_name="${region}",
     config=Config(s3={"addressing_style": "path"}),
 )
@@ -865,8 +880,8 @@ s3.upload_file("photo.jpg", "mybucket", "photos/photo.jpg")
 print(s3.list_objects_v2(Bucket="mybucket", Prefix="photos/"))`,
       other: `# 通用 S3 客户端填写方式
 Endpoint        ${endpoint}
-Access Key      ${k.accessKey}
-Secret Key      ${k.secretKey}
+Access Key      ${ak}
+Secret Key      ${sk}
 Region          ${region}
 Signature       AWS Signature V4
 Addressing      Path style / 路径风格
@@ -886,7 +901,9 @@ TLS             局域网 http，公网请使用 https 反代`,
           <div class="card"><div class="card-head"><h2>连接参数</h2><span class="badge primary">Path style</span></div><div class="card-body">
             ${copyRow("Endpoint", endpoint, "server")}
             ${copyRow("Region", region, "network")}
-            ${copyRow("Access Key", k.accessKey, "key")}
+            ${k.accessKey
+              ? copyRow("Access Key", k.accessKey, "key")
+              : `<div class="kv"><div class="row"><span class="k">${icon("key")}Access Key</span><span class="v dim">尚未创建</span></div></div>`}
             <div class="kv" style="margin-top:4px">
               <div class="row"><span class="k">${icon("shield")}签名版本</span><span class="v">AWS Signature V4</span></div>
               <div class="row"><span class="k">${icon("link")}寻址方式</span><span class="v">Path style（必须）</span></div>
@@ -904,7 +921,13 @@ TLS             局域网 http，公网请使用 https 反代`,
         </div>
         <div class="card">
           <div class="card-head"><h2>客户端示例</h2><div class="tabs">${tabs.map(([id, label]) => `<button class="tab ${state.connectTab === id ? "active" : ""}" data-act="connect-tab" data-tab="${id}">${label}</button>`).join("")}</div></div>
-          <div class="card-body"><div class="code-block"><button class="btn btn-sm btn-copy" data-act="copy" data-copy="${esc(snippetText(snippets[state.connectTab]))}">${icon("copy")}复制</button><pre>${esc(snippets[state.connectTab])}</pre></div></div>
+          <div class="card-body">
+            <div class="code-note">
+              <span class="help">示例默认使用 <code class="mono">&lt;ACCESS_KEY_ID&gt;</code> / <code class="mono">&lt;SECRET_KEY&gt;</code> 占位符，复制后请替换为自己的密钥${reveal ? "" : "；真实 Secret Key 不会默认显示在页面上"}。</span>
+              ${k.accessKey ? `<button class="btn btn-sm" data-act="connect-reveal">${icon(reveal ? "eyeoff" : "eye")}${reveal ? "隐藏密钥" : "显示密钥"}</button>` : ""}
+            </div>
+            <div class="code-block"><button class="btn btn-sm btn-copy" data-act="copy" data-copy="${esc(snippetText(snippets[state.connectTab]))}">${icon("copy")}复制</button><pre>${esc(snippets[state.connectTab])}</pre></div>
+          </div>
         </div>
       </div>`);
     setCrumb();
@@ -1458,6 +1481,14 @@ TLS             局域网 http，公网请使用 https 反代`,
     if (toc && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 620px)").matches) {
       toc.open = false;
     }
+  }
+
+  // 侧栏“对接案例”跳转到开发文档里的客户端案例章节。
+  function scrollToDocSection(id) {
+    const target = document.getElementById(`doc-${id}`);
+    if (!target) return;
+    if (tocSpy) tocSpy.jump(id);
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function renderGuide() {
@@ -2721,6 +2752,7 @@ const url = await getSignedUrl(
       else { location.hash = "#/overview"; return; }
       setCrumb(seg[1] && r === "buckets" ? decodeURIComponent(seg[1]) : undefined);
       updateSidePort();
+      if (r === "docs" && params.get("section")) scrollToDocSection(params.get("section"));
     } catch (err) {
       if (err.status === 403) {
         renderGate("需要飞牛管理员权限", err.message, "admin_required");
@@ -2754,7 +2786,16 @@ const url = await getSignedUrl(
 
   // ------------------------------------------------------------- events
   document.addEventListener("click", async (e) => {
-    if (e.target.closest("[data-nav]")) closeNav();
+    const navLink = e.target.closest("[data-nav]");
+    if (navLink) {
+      closeNav();
+      // 已经在目标页时 hashchange 不会触发，手动滚到章节（例如重复点击“对接案例”）。
+      if (location.hash === navLink.getAttribute("href") && state.route === "docs") {
+        e.preventDefault();
+        scrollToDocSection("client");
+        return;
+      }
+    }
     const el = e.target.closest("[data-act]");
     if (!el) {
       if (e.target.classList.contains("modal-mask")) closeModal();
@@ -2948,6 +2989,7 @@ const url = await getSignedUrl(
           break;
         }
         case "connect-tab": state.connectTab = el.dataset.tab; await renderConnect(); break;
+        case "connect-reveal": state.connectReveal = !state.connectReveal; await renderConnect(); break;
         case "save-settings": await saveSettings(); break;
         case "modal-close": closeModal(); break;
         default: break;

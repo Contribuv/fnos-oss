@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.32-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.32)
+[![Version](https://img.shields.io/badge/version-1.0.33-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.33)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -71,8 +71,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.32_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.32_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.33_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.33_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -226,7 +226,20 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.32 · 2026-12-07
+### v1.0.33 · 2026-12-08
+
+- 管理端以 iframe 嵌入飞牛桌面时不再显示系统宽滚动条：全局改为透明轨道 + 半透明圆角滑块，兼容 Firefox 与 WebKit
+- 概览页访问日志的请求列默认省略，悬停可查看完整方法与路径；表格固定列宽，不再产生横向滚动条
+- 手机上访问日志隐藏耗时列，请求路径自动换行完整显示，避免左右滑动
+- 「连接配置 → 客户端示例」默认使用 `<ACCESS_KEY_ID>` / `<SECRET_KEY>` 占位符，真实密钥需点击“显示密钥”后才填入，避免截图或共享页面时泄露
+- 修复卡片内容与 `card-body` 内间距不对齐的问题：列表首行/末行不再叠加额外留白
+- 分享弹窗中的“复制链接”按钮改为左对齐
+- 侧栏新增“对接案例”，点击直达开发文档的客户端案例章节
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.32 · 2026-12-07
 
 - 修复文件绑定存储桶的路径校验：桶根只能是 `/vol*` 存储卷下已存在的真实目录，且必须位于飞牛「应用设置 → 可访问文件」已授权范围内；`/tmp`、`/etc` 等系统路径和未授权目录一律拒绝
 - 建桶和改绑不再自动创建目录；目录必须事先存在且应用用户可写，避免通过接口创建任意系统目录
