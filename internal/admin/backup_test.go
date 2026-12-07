@@ -42,6 +42,9 @@ func TestBackupFullArchive(t *testing.T) {
 
 	// A folder-bound bucket must not be copied: its files belong to the user.
 	root := filepath.Join(t.TempDir(), "shared")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.Store.CreateBucketAt("photos", root); err != nil {
 		t.Fatalf("create folder bucket: %v", err)
 	}
@@ -131,4 +134,3 @@ func keysOf(m map[string]string) []string {
 	}
 	return out
 }
-

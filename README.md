@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.31-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.31)
+[![Version](https://img.shields.io/badge/version-1.0.32-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.32)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -22,6 +22,7 @@
 - 桶策略：`private` / `public-read`（公共读仅允许匿名下载）
 - 管理端：概览、存储桶、访问密钥、连接配置、网络安全、反向代理、通用设置、使用说明
 - 管理端可将整个存储桶（或当前目录）流式打包为 zip 下载，无需安装客户端
+- 文件夹绑定桶只允许 `/vol*` 存储卷下已授权的真实目录，后端统一拦截 `../` 穿越、目录前缀伪装与符号链接绕过
 - 管理端使用飞牛统一网关 + 管理员校验，不额外占用 TCP 端口
 - 安装向导与“应用中心 → 应用设置”均可修改 S3 端口，保存后自动重启
 
@@ -70,8 +71,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.31_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.31_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.32_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.32_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -225,14 +226,23 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.31 · 2026-12-06
+### v1.0.32 · 2026-12-07
+
+- 修复文件绑定存储桶的路径校验：桶根只能是 `/vol*` 存储卷下已存在的真实目录，且必须位于飞牛「应用设置 → 可访问文件」已授权范围内；`/tmp`、`/etc` 等系统路径和未授权目录一律拒绝
+- 建桶和改绑不再自动创建目录；目录必须事先存在且应用用户可写，避免通过接口创建任意系统目录
+- 列表前缀包含 `.`、`..` 段时直接拒绝，修复通过前缀穿越列出桶外系统文件的问题
+- 每次文件读写、删除、列表和用量统计前重新解析桶根并校验授权；逐级 `Lstat` 拒绝符号链接，桶根被替换为符号链接时立即失效
+- 后端启动时合并 `TRIM_DATA_ACCESSIBLE_PATHS` 与 `trim.file.getSharedAccessibleFolders`，建桶/改绑前自动刷新授权，只保留 `/vol*`
+- 管理端对未授权目录返回 `403` 并提示到「可访问文件」授权；S3 对应返回 `AccessDenied`
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.31 · 2026-12-06
 
 - 修复在飞牛「应用设置 → 可访问文件」中新增文件夹授权后应用意外停止、需要手动启动的问题
 - `config_init` 在未提供 `wizard_port` 的授权变更中不再误报「请填写 S3 TCP 端口」
 - `config_callback` 对无端口变更改为幂等启动服务，权限更新后应用保持运行
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.30 · 2026-12-06
 

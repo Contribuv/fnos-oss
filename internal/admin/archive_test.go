@@ -26,6 +26,7 @@ func archiveAdmin(t *testing.T) *Admin {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	st.SetAllowedRoots([]string{os.TempDir()})
 	return New(st, config.Default(), time.Now(), NewActivity(10), NewProxyLog(10))
 }
 
@@ -43,13 +44,16 @@ func adminGet(t *testing.T, a *Admin, target string) *httptest.ResponseRecorder 
 func TestArchiveBucketStreamsZip(t *testing.T) {
 	a := archiveAdmin(t)
 	root := filepath.Join(t.TempDir(), "photos")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.Store.CreateBucketAt("photos", root); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}
 	files := map[string]string{
-		"readme.txt":     "hello",
-		"sub/note.txt":   "nested",
-		"中文 名称.txt": "中文内容",
+		"readme.txt":   "hello",
+		"sub/note.txt": "nested",
+		"中文 名称.txt":    "中文内容",
 	}
 	for name, body := range files {
 		full := filepath.Join(root, filepath.FromSlash(name))
@@ -102,6 +106,9 @@ func TestArchiveBucketStreamsZip(t *testing.T) {
 func TestArchiveBucketHonoursPrefix(t *testing.T) {
 	a := archiveAdmin(t)
 	root := filepath.Join(t.TempDir(), "photos")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.Store.CreateBucketAt("photos", root); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}

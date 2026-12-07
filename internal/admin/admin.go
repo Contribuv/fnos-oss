@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"crypto/md5"
 	"encoding/json"
 	"errors"
@@ -493,11 +494,14 @@ func (a *Admin) handleCreateBucket(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
+	a.refreshAllowedRoots(r.Context())
 	b, err := a.Store.CreateBucketAt(strings.TrimSpace(body.Name), body.RootPath)
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrInvalidBucketName):
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "桶名称需为 3-63 位小写字母、数字、点或连字符，且以字母或数字开头结尾。"})
+		case errors.Is(err, store.ErrRootPathUnauthorized):
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "该目录未授权给应用。请在飞牛「应用设置 → 可访问文件」中添加该文件夹，等待授权生效后再试。"})
 		case errors.Is(err, store.ErrRootPathInUse):
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "该目录已绑定到其他存储桶，请选择另一个目录。"})
 		case errors.Is(err, store.ErrInvalidRootPath):
@@ -512,11 +516,24 @@ func (a *Admin) handleCreateBucket(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"bucket": b})
 }
 
+// refreshAllowedRoots reloads the folders granted in fnOS. It is called before
+// creating or re-pointing a bucket so a newly authorised folder works without
+// restarting the app. Only /vol* paths are kept, even if the host returns more.
+func (a *Admin) refreshAllowedRoots(ctx context.Context) {
+	roots := store.AccessibleRootsFromEnv()
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if paths, err := trimapi.SharedFolders(ctx, trimapi.AppName()); err == nil {
+		roots = append(roots, paths...)
+	}
+	a.Store.SetAllowedRoots(store.FilterVolumeRoots(roots))
+}
+
 // handleSharedFolders reports which folders the host has authorised for the app.
 // It is diagnostic only: a missing token or socket must not break the console,
 // so failures are returned as data with available=false.
 func (a *Admin) handleSharedFolders(w http.ResponseWriter, r *http.Request) {
-	paths, err := trimapi.SharedFolders(r.Context(), "fnos-oss")
+	paths, err := trimapi.SharedFolders(r.Context(), trimapi.AppName())
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"available": false,
@@ -654,11 +671,15 @@ func (a *Admin) handlePatchBucket(w http.ResponseWriter, r *http.Request, name s
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺少 rootPath；传入空字符串表示改回应用数据卷。"})
 		return
 	}
+	a.refreshAllowedRoots(r.Context())
 	b, err := a.Store.SetBucketRoot(name, *body.RootPath)
 	switch {
 	case err == nil:
 	case errors.Is(err, store.ErrBucketNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "存储桶不存在。"})
+		return
+	case errors.Is(err, store.ErrRootPathUnauthorized):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "该目录未授权给应用。请在飞牛「应用设置 → 可访问文件」中添加该文件夹，等待授权生效后再试。"})
 		return
 	case errors.Is(err, store.ErrRootPathInUse):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "该目录已绑定到其他存储桶，请选择另一个目录。"})
@@ -1365,7 +1386,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeErr(w http.ResponseWriter, err error) {
-	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	switch {
+	case errors.Is(err, store.ErrRootPathUnauthorized):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "存储桶目录未授权或已失效，请在飞牛「应用设置 → 可访问文件」中重新授权。"})
+	case errors.Is(err, store.ErrInvalidKey):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "对象键或前缀不合法：不能包含 `.` 或 `..` 路径段。"})
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	}
 }
 
 func writeMethodNotAllowed(w http.ResponseWriter) {

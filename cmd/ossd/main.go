@@ -21,6 +21,7 @@ import (
 	"fnososs/internal/restore"
 	"fnososs/internal/s3"
 	"fnososs/internal/store"
+	"fnososs/internal/trimapi"
 	"fnososs/internal/version"
 )
 
@@ -58,6 +59,23 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
+
+	// File-bound buckets may only live below folders granted in fnOS. Merge the
+	// paths injected into the environment with the scoped open API, and keep
+	// only real /vol* volumes; everything else is rejected by the store.
+	roots := store.AccessibleRootsFromEnv()
+	apiCtx, apiCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	shared, err := trimapi.SharedFolders(apiCtx, trimapi.AppName())
+	apiCancel()
+	if err == nil {
+		roots = append(roots, shared...)
+	} else if cfg.DevMode {
+		logger.Debug("fnOS shared folder API unavailable", "error", err)
+	} else {
+		logger.Warn("fnOS shared folder API unavailable", "error", err)
+	}
+	st.SetAllowedRoots(store.FilterVolumeRoots(roots))
+	logger.Info("authorised bucket roots", "roots", st.AllowedRoots())
 
 	if key, created, err := st.EnsureDefaultKey(); err != nil {
 		logger.Error("ensure default access key", "error", err)

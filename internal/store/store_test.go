@@ -16,6 +16,10 @@ func newTestStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
+	// Tests create their bucket folders under the OS temp directory. Production
+	// only injects /vol* roots; SetAllowedRoots itself does not filter so tests
+	// can use throwaway paths.
+	s.SetAllowedRoots([]string{os.TempDir()})
 	t.Cleanup(func() { _ = s.Close() })
 	return s
 }

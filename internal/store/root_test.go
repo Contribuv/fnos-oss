@@ -12,6 +12,9 @@ import (
 func newRootBucket(t *testing.T, s *Store, name string) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "shared")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.CreateBucketAt(name, root); err != nil {
 		t.Fatalf("create bucket at root: %v", err)
 	}
@@ -230,8 +233,12 @@ func TestSetBucketRootRepointsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("set root: %v", err)
 	}
-	if b.RootPath != second {
-		t.Fatalf("rootPath = %q, want %q", b.RootPath, second)
+	want, err := filepath.EvalSymlinks(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.RootPath != want {
+		t.Fatalf("rootPath = %q, want %q", b.RootPath, want)
 	}
 
 	res, err := s.ListObjects("photos", "", "", "", 100)
@@ -256,10 +263,144 @@ func TestSetBucketRootRepointsFolder(t *testing.T) {
 func TestSetBucketRootRejectsBoundFolder(t *testing.T) {
 	s := newTestStore(t)
 	first := newRootBucket(t, s, "alpha")
-	if _, err := s.CreateBucketAt("beta", filepath.Join(t.TempDir(), "beta")); err != nil {
+	other := filepath.Join(t.TempDir(), "beta")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateBucketAt("beta", other); err != nil {
 		t.Fatalf("create beta: %v", err)
 	}
 	if _, err := s.SetBucketRoot("beta", first); !errors.Is(err, ErrRootPathInUse) {
 		t.Fatalf("repoint onto a bound folder: err = %v, want ErrRootPathInUse", err)
+	}
+}
+
+func TestCreateBucketRejectsUnauthorizedRoot(t *testing.T) {
+	s := newTestStore(t)
+	allowed := t.TempDir()
+	s.SetAllowedRoots([]string{allowed})
+
+	outside := t.TempDir()
+	if _, err := s.CreateBucketAt("tmp", outside); !errors.Is(err, ErrRootPathUnauthorized) {
+		t.Fatalf("outside root: err = %v, want ErrRootPathUnauthorized", err)
+	}
+	// A sibling whose name only starts with the allowed path must not pass the
+	// prefix check (e.g. /vol1/share vs /vol1/share-other).
+	sibling := allowed + "-other"
+	if err := os.MkdirAll(sibling, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateBucketAt("tmp", sibling); !errors.Is(err, ErrRootPathUnauthorized) {
+		t.Fatalf("sibling root: err = %v, want ErrRootPathUnauthorized", err)
+	}
+}
+
+func TestCreateBucketRequiresExistingFolder(t *testing.T) {
+	s := newTestStore(t)
+	allowed := t.TempDir()
+	s.SetAllowedRoots([]string{allowed})
+
+	missing := filepath.Join(allowed, "missing")
+	if _, err := s.CreateBucketAt("tmp", missing); !errors.Is(err, ErrInvalidRootPath) {
+		t.Fatalf("missing folder: err = %v, want ErrInvalidRootPath", err)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("store created the folder implicitly: %v", err)
+	}
+}
+
+func TestCreateBucketRejectsSymlinkRootEscape(t *testing.T) {
+	s := newTestStore(t)
+	allowed := t.TempDir()
+	s.SetAllowedRoots([]string{allowed})
+
+	outside := t.TempDir()
+	link := filepath.Join(allowed, "escape")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := s.CreateBucketAt("tmp", link); !errors.Is(err, ErrRootPathUnauthorized) {
+		t.Fatalf("symlink root: err = %v, want ErrRootPathUnauthorized", err)
+	}
+}
+
+func TestRootBucketRejectsSymlinkComponents(t *testing.T) {
+	s := newTestStore(t)
+	root := newRootBucket(t, s, "photos")
+
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	f, err := s.TempFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.WriteString(f, "x")
+	_ = f.Close()
+
+	if err := s.SaveObjectFile("photos", Object{Key: "link/evil.txt"}, f.Name()); !errors.Is(err, ErrInvalidKey) {
+		t.Fatalf("write through symlink: err = %v, want ErrInvalidKey", err)
+	}
+	if _, err := s.GetObject("photos", "link/evil.txt"); !errors.Is(err, ErrInvalidKey) {
+		t.Fatalf("read through symlink: err = %v, want ErrInvalidKey", err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "evil.txt")); !os.IsNotExist(err) {
+		t.Fatalf("object escaped the bucket root: %v", err)
+	}
+}
+
+func TestRootBucketRejectsListPrefixTraversal(t *testing.T) {
+	s := newTestStore(t)
+	newRootBucket(t, s, "photos")
+
+	for _, prefix := range []string{"../", "sub/../../", "./"} {
+		if _, err := s.ListObjects("photos", prefix, "", "", 100); !errors.Is(err, ErrInvalidKey) {
+			t.Errorf("prefix %q: err = %v, want ErrInvalidKey", prefix, err)
+		}
+	}
+}
+
+func TestRootBucketRejectsRevokedAuthorization(t *testing.T) {
+	s := newTestStore(t)
+	root := newRootBucket(t, s, "photos")
+	putObject(t, s, "photos", "a.txt", "x")
+
+	// Revoke every root except an unrelated folder while the process is running.
+	s.SetAllowedRoots([]string{t.TempDir()})
+	if _, _, err := s.OpenObject("photos", "a.txt"); !errors.Is(err, ErrRootPathUnauthorized) {
+		t.Fatalf("open after revoke: err = %v, want ErrRootPathUnauthorized", err)
+	}
+	if objects, size := s.BucketUsage("photos"); objects != 0 || size != 0 {
+		t.Fatalf("usage after revoke = %d, %d, want 0, 0", objects, size)
+	}
+	// The bucket metadata can still be removed; its folder is left untouched.
+	if err := s.DeleteBucket("photos"); err != nil {
+		t.Fatalf("delete revoked bucket: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "a.txt")); err != nil {
+		t.Fatalf("revoked folder should be left alone: %v", err)
+	}
+}
+
+func TestRootBucketRejectsReplacedRootSymlink(t *testing.T) {
+	s := newTestStore(t)
+	root := newRootBucket(t, s, "photos")
+	putObject(t, s, "photos", "a.txt", "x")
+
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "a.txt"), []byte("y"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moved := root + "-real"
+	if err := os.Rename(root, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, root); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if _, _, err := s.OpenObject("photos", "a.txt"); !errors.Is(err, ErrRootPathUnauthorized) {
+		t.Fatalf("open through replaced root: err = %v, want ErrRootPathUnauthorized", err)
 	}
 }

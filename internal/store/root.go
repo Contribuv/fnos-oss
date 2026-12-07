@@ -107,14 +107,18 @@ func sameModTime(a, b time.Time) bool {
 // ---------------------------------------------------------------- write
 
 func (s *Store) saveObjectToRoot(b Bucket, meta Object, src string) error {
-	dst, err := fsObjectPath(b.RootPath, meta.Key)
+	root, err := s.authorizedRoot(b.RootPath)
 	if err != nil {
 		return err
 	}
-	if fi, statErr := os.Stat(dst); statErr == nil && fi.IsDir() {
+	dst, err := secureObjectPath(root, meta.Key)
+	if err != nil {
+		return err
+	}
+	if fi, statErr := os.Lstat(dst); statErr == nil && fi.IsDir() {
 		return ErrKeyConflict
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := mkdirAllSecure(root, filepath.Dir(dst)); err != nil {
 		return mapPathError(err)
 	}
 	if err := os.Rename(src, dst); err != nil {
@@ -173,7 +177,11 @@ func isNotDir(err error) bool {
 // ---------------------------------------------------------------- read
 
 func (s *Store) getObjectFromRoot(b Bucket, key string) (Object, error) {
-	full, err := fsObjectPath(b.RootPath, key)
+	root, err := s.authorizedRoot(b.RootPath)
+	if err != nil {
+		return Object{}, err
+	}
+	full, err := secureObjectPath(root, key)
 	if err != nil {
 		return Object{}, err
 	}
@@ -225,11 +233,15 @@ func (s *Store) indexedObject(bucket, key string) (Object, bool) {
 // ---------------------------------------------------------------- delete
 
 func (s *Store) deleteFromRoot(b Bucket, key string) (bool, error) {
-	full, err := fsObjectPath(b.RootPath, key)
+	root, err := s.authorizedRoot(b.RootPath)
 	if err != nil {
 		return false, err
 	}
-	fi, err := os.Stat(full)
+	full, err := secureObjectPath(root, key)
+	if err != nil {
+		return false, err
+	}
+	fi, err := os.Lstat(full)
 	if err != nil {
 		if os.IsNotExist(err) || isNotDir(err) {
 			return false, nil
@@ -245,7 +257,7 @@ func (s *Store) deleteFromRoot(b Bucket, key string) (bool, error) {
 	_ = s.db.Update(func(tx *bolt.Tx) error {
 		return tx.Bucket(bktObjects).Delete(objKey(b.Name, key))
 	})
-	pruneEmptyDirs(b.RootPath, full)
+	pruneEmptyDirs(root, full)
 	s.invalidateStats()
 	return true, nil
 }
@@ -267,6 +279,20 @@ func pruneEmptyDirs(root, file string) {
 
 func (s *Store) listObjectsFromRoot(b Bucket, prefix, delimiter, after string, max int) (ListResult, error) {
 	res := ListResult{}
+	root, err := s.authorizedRoot(b.RootPath)
+	if err != nil {
+		return res, err
+	}
+	// A prefix is user input. Reject ".." segments before they are joined to
+	// the bucket root, otherwise listing /tmp or /etc would leak system files.
+	if strings.ContainsRune(prefix, 0) {
+		return res, ErrInvalidKey
+	}
+	for _, seg := range strings.Split(prefix, "/") {
+		if seg == "." || seg == ".." {
+			return res, ErrInvalidKey
+		}
+	}
 	seen := map[string]bool{}
 	count := 0
 	lastMarker := ""
@@ -277,23 +303,29 @@ func (s *Store) listObjectsFromRoot(b Bucket, prefix, delimiter, after string, m
 	if i := strings.LastIndex(prefix, "/"); i >= 0 {
 		startRel = prefix[:i]
 	}
-	start := b.RootPath
+	start := root
 	if startRel != "" {
-		start = filepath.Join(b.RootPath, filepath.FromSlash(startRel))
+		start = filepath.Join(root, filepath.FromSlash(startRel))
+	}
+	if !withinRoot(start, root) {
+		return res, ErrInvalidKey
+	}
+	if err := securePath(root, start); err != nil {
+		return res, err
 	}
 	if fi, err := os.Stat(start); err != nil || !fi.IsDir() {
 		return res, nil
 	}
 
 	truncated := false
-	err := filepath.WalkDir(start, func(p string, d fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(start, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		rel, err := filepath.Rel(b.RootPath, p)
+		rel, err := filepath.Rel(root, p)
 		if err != nil || rel == "." {
 			return nil
 		}

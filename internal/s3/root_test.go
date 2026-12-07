@@ -19,6 +19,10 @@ func folderServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	s, _ := newTestServer(t)
 	root := filepath.Join(t.TempDir(), "shared")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.Store.SetAllowedRoots([]string{root})
 	if _, err := s.Store.CreateBucketAt("photos", root); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}
@@ -128,6 +132,23 @@ func TestFolderBucketRejectsDirectoryKey(t *testing.T) {
 	rec := doRequest(t, s, "PUT", "/photos/folder/", "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("PUT trailing slash = %d, want 400, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestFolderBucketUnauthorizedMapsToAccessDenied(t *testing.T) {
+	s, _ := folderServer(t)
+	if rec := doRequest(t, s, "PUT", "/photos/p.txt", "x"); rec.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", rec.Code, rec.Body.String())
+	}
+	// Revoking the grant at runtime must cut off both metadata and file access.
+	s.Store.SetAllowedRoots(nil)
+
+	rec := doRequest(t, s, "GET", "/photos/p.txt", "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("GET after revoke = %d, want 403, body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "AccessDenied") {
+		t.Fatalf("body does not mention AccessDenied: %s", rec.Body.String())
 	}
 }
 

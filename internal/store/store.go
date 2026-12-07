@@ -46,6 +46,9 @@ type Store struct {
 	db      *bolt.DB
 	dataDir string
 
+	rootMu       sync.RWMutex
+	allowedRoots []string
+
 	statsMu  sync.Mutex
 	statsAt  time.Time
 	statsVal Stats
@@ -157,9 +160,11 @@ func (s *Store) CreateBucketAt(name, rootPath string) (Bucket, error) {
 		return Bucket{}, err
 	}
 	if root != "" {
-		if err := s.ensureRootUsable(name, root); err != nil {
+		real, err := s.ensureRootUsable(name, root)
+		if err != nil {
 			return Bucket{}, err
 		}
+		root = real
 	}
 	b := Bucket{Name: name, Created: time.Now().UTC(), Policy: "private", RootPath: root}
 	err = s.db.Update(func(tx *bolt.Tx) error {
@@ -181,36 +186,39 @@ func (s *Store) CreateBucketAt(name, rootPath string) (Bucket, error) {
 	return b, nil
 }
 
-// ensureRootUsable rejects folders already bound to another bucket and verifies
-// the app user can actually write there (fnOS grants the ACL at pick time).
-func (s *Store) ensureRootUsable(name, root string) error {
+// ensureRootUsable rejects folders outside the authorisation granted by fnOS,
+// folders already bound to another bucket, and verifies the app user can
+// actually write there. The folder must already exist: creating it implicitly
+// would let a caller pick an arbitrary system path such as /tmp.
+func (s *Store) ensureRootUsable(name, root string) (string, error) {
+	fi, err := os.Stat(root)
+	if err != nil || !fi.IsDir() {
+		return "", fmt.Errorf("%w: 目录不存在或不是文件夹", ErrInvalidRootPath)
+	}
+	real, err := s.authorizedRoot(root)
+	if err != nil {
+		return "", err
+	}
 	buckets, err := s.ListBuckets()
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, other := range buckets {
 		if other.Name == name || other.RootPath == "" {
 			continue
 		}
-		if samePath(other.RootPath, root) {
-			return ErrRootPathInUse
+		if samePath(other.RootPath, real) {
+			return "", ErrRootPathInUse
 		}
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidRootPath, err)
-	}
-	fi, err := os.Stat(root)
-	if err != nil || !fi.IsDir() {
-		return ErrInvalidRootPath
-	}
-	probe, err := os.CreateTemp(root, ".fnos-oss-probe-*")
+	probe, err := os.CreateTemp(real, ".fnos-oss-probe-*")
 	if err != nil {
-		return fmt.Errorf("%w: 应用没有该目录的写入权限", ErrInvalidRootPath)
+		return "", fmt.Errorf("%w: 应用没有该目录的写入权限", ErrInvalidRootPath)
 	}
 	probeName := probe.Name()
 	probe.Close()
 	_ = os.Remove(probeName)
-	return nil
+	return real, nil
 }
 
 func (s *Store) GetBucket(name string) (Bucket, error) {
@@ -272,9 +280,11 @@ func (s *Store) SetBucketRoot(name, rootPath string) (Bucket, error) {
 		return Bucket{}, err
 	}
 	if root != "" {
-		if err := s.ensureRootUsable(name, root); err != nil {
+		real, err := s.ensureRootUsable(name, root)
+		if err != nil {
 			return Bucket{}, err
 		}
+		root = real
 	}
 	b.RootPath = root
 	err = s.db.Update(func(tx *bolt.Tx) error {
@@ -302,14 +312,18 @@ func (s *Store) DeleteBucket(name string) error {
 		return err
 	}
 	// A bucket bound to a folder only counts the files inside that folder, and
-	// the folder itself is never deleted: it belongs to the user.
+	// the folder itself is never deleted: it belongs to the user. If the folder
+	// is no longer authorised, skip the scan instead of reading a system path;
+	// deleting the bucket then only drops metadata.
 	if b.RootPath != "" {
-		empty, err := dirIsEmpty(b.RootPath)
-		if err != nil {
-			return err
-		}
-		if !empty {
-			return ErrBucketNotEmpty
+		if real, err := s.authorizedRoot(b.RootPath); err == nil {
+			empty, err := dirIsEmpty(real)
+			if err != nil {
+				return err
+			}
+			if !empty {
+				return ErrBucketNotEmpty
+			}
 		}
 	} else {
 		prefix := []byte(name + "\x00")
@@ -379,10 +393,14 @@ func (s *Store) BucketUsage(name string) (objects int64, size int64) {
 		return 0, 0
 	}
 	if b.RootPath != "" {
+		real, err := s.authorizedRoot(b.RootPath)
+		if err != nil {
+			return 0, 0
+		}
 		if objects, size, ok := s.cachedUsage(name); ok {
 			return objects, size
 		}
-		objects, size = s.usageFromRoot(b.RootPath)
+		objects, size = s.usageFromRoot(real)
 		s.cacheUsage(name, objects, size)
 		return objects, size
 	}
@@ -529,7 +547,11 @@ func (s *Store) OpenObject(bucket, key string) (*os.File, Object, error) {
 	}
 	p := s.blobPath(bucket, key)
 	if b.RootPath != "" {
-		p, err = fsObjectPath(b.RootPath, key)
+		real, err := s.authorizedRoot(b.RootPath)
+		if err != nil {
+			return nil, o, err
+		}
+		p, err = secureObjectPath(real, key)
 		if err != nil {
 			return nil, o, err
 		}

@@ -13,11 +13,21 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
 // SocketPath is where fnOS exposes the scoped open API.
 const SocketPath = "/var/run/trim_open_gateway_apiscope.socket"
+
+// AppName returns the package name fnOS uses for this app. TRIM_APPNAME is set
+// by the package runtime; the fallback keeps local runs working.
+func AppName() string {
+	if v := strings.TrimSpace(os.Getenv("TRIM_APPNAME")); v != "" {
+		return v
+	}
+	return "fnos-oss"
+}
 
 type response struct {
 	ReqID string          `json:"reqId"`

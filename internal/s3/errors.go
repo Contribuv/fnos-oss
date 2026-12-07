@@ -85,6 +85,8 @@ func statusOK(status int) bool { return status >= 200 && status < 300 }
 // anything else, which the caller reports as an internal error.
 func mapStoreError(err error) *APIError {
 	switch {
+	case errors.Is(err, store.ErrRootPathUnauthorized):
+		return errAccessDenied.withMessage("The bucket directory is not authorised for this app.")
 	case errors.Is(err, store.ErrInvalidKey):
 		return errInvalidArgument.withMessage("The object key cannot be mapped to a file: empty, '.', '..' and trailing '/' segments are not supported by this bucket.")
 	case errors.Is(err, store.ErrKeyConflict):

@@ -114,14 +114,17 @@ data/
 
 文件夹绑定模式由 `internal/store/root.go` 实现：
 
-- 对象键按 `/` 分段校验，拒绝空段、`.`、`..`、以 `/` 结尾的键和绝对路径，不跟随符号链接。
+- 对象键按 `/` 分段校验，拒绝空段、`.`、`..`、以 `/` 结尾的键；逐级 `Lstat` 拒绝符号链接，写入时用安全 `mkdir` 创建父目录，不跟随已有链接。
+- 列表前缀同样拒绝 `.`、`..` 段，防止通过前缀穿越扫描桶外目录。
 - 文件名冲突（同一路径已是目录，或父路径是文件）返回 `ErrKeyConflict`，S3 层映射为 `409 KeyConflict`。
 - 元数据仍存 `meta.db`，但只在大小与修改时间与磁盘一致时采用，否则按扩展名推断 Content-Type 并生成伪 ETag（`<size>-<mtime>`）。
 - 删除对象后会向上清理空目录，但不会越过桶根目录；删除桶不会删除用户目录，且目录非空时拒绝删除。
 - 同一目录不能绑定两个桶（`ErrRootPathInUse`）。
 - 目录用量按目录扫描并缓存 1 分钟，`Stats()` 对两种模式求和。
 
-授权链路：前端通过内嵌的 `@trimjs/web-app` ESM（`assets/trim-sdk.js`）调用 `pickSharedFile`，由飞牛宿主完成管理员共享授权；应用包在 `pack/config/resource` 中声明 `trim.file.sharedAccess`，并在 `pack/manifest` 设 `micro_app=true`。后端暂不调用 `trim.file.getSharedAccessibleFolders`，建桶时以“能否在目录内创建探针文件”作为可用性校验。
+授权链路：前端通过内嵌的 `@trimjs/web-app` ESM（`assets/trim-sdk.js`）调用 `pickSharedFile`，由飞牛宿主完成管理员共享授权；应用包在 `pack/config/resource` 中声明 `trim.file.sharedAccess`，并在 `pack/manifest` 设 `micro_app=true`。
+
+后端不信任前端传入的路径：启动时读取 `TRIM_DATA_ACCESSIBLE_PATHS`，并在建桶/改绑前调用 `trim.file.getSharedAccessibleFolders` 刷新授权，两者都只保留 `/vol*` 存储卷。桶根必须是已存在、当前应用用户可写、且真实路径位于授权目录内的文件夹；`/tmp`、`/etc` 等系统路径和未授权目录返回 `403`。每次文件读写前都会重新解析桶根并校验，桶根被替换为符号链接时立即失效。
 
 ## 6. 管理端 API
 
