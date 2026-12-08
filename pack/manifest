@@ -1,5 +1,5 @@
 appname=fnos-oss
-version=1.0.38
+version=1.0.39
 display_name=轻量对象存储
 desc=轻量、私有部署的 S3 兼容对象存储。支持存储桶、访问密钥、分段上传、分享链接与公共读策略。可直接对接 Typecho 博客（开源插件），也可按开发文档自行接入博客、图床等应用。
 platform=x86
@@ -16,4 +16,4 @@ ctl_stop=true
 service_port=9100
 checkport=false
 disable_authorization_path=false
-changelog=开发文档按章节拆成独立卡片，与使用说明一致，目录与滚动联动保留；开发文档页顶提示与文档内“开始前”重复，合并为页顶一条并附当前 Endpoint 的 curl 连通检查；下载的开发文档保持不变，仍只保留对接技术内容。
+changelog=网关 Socket 收紧为 www-data 组 0660 并校验连接方 UID，阻止本机进程伪造管理员身份；管理端手动上传遵守单对象上限；启用版本控制改为返回 501；对象文件权限收紧为 0600。
