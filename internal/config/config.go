@@ -21,6 +21,7 @@ type Config struct {
 	ListenHost     string `json:"listen_host"`
 	Port           int    `json:"port"`
 	SocketPath     string `json:"socket_path"`
+	SocketGroup    string `json:"socket_group"`
 	GatewayPrefix  string `json:"gateway_prefix"`
 	DataDir        string `json:"data_dir"`
 	Region         string `json:"region"`
@@ -34,6 +35,7 @@ func Default() Config {
 	return Config{
 		ListenHost:    "0.0.0.0",
 		Port:          9100,
+		SocketGroup:   "www-data",
 		GatewayPrefix: "/app/fnos-oss",
 		DataDir:       "./data",
 		Region:        "us-east-1",
@@ -72,6 +74,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("OSS_SOCKET"); v != "" {
 		cfg.SocketPath = v
+	}
+	if v := os.Getenv("OSS_SOCKET_GROUP"); v != "" {
+		cfg.SocketGroup = v
 	}
 	if v := os.Getenv("OSS_DATA_DIR"); v != "" {
 		cfg.DataDir = v

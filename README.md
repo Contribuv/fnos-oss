@@ -193,7 +193,7 @@ OSS_DEV=1 go run ./cmd/ossd \
 
 - `OSS_DEV=1` 且请求来自 loopback 时，管理端视为开发管理员。
 - 开发时访问 `http://127.0.0.1:19101/app/fnos-oss/`，与前端 `<base href="/app/fnos-oss/">` 保持一致。
-- 相关环境变量：`OSS_PORT`、`OSS_SOCKET`、`OSS_DATA_DIR`、`OSS_GATEWAY_PREFIX`、`OSS_REGION`、`OSS_LOG_LEVEL`、`OSS_ADMIN_ADDR`。
+- 相关环境变量：`OSS_PORT`、`OSS_SOCKET`、`OSS_SOCKET_GROUP`、`OSS_DATA_DIR`、`OSS_GATEWAY_PREFIX`、`OSS_REGION`、`OSS_LOG_LEVEL`、`OSS_ADMIN_ADDR`。
 
 测试：
 
@@ -208,7 +208,7 @@ go test ./...
 - 桶策略只支持 `private` 与 `public-read` 两种。
 - 不内置 TLS；公网请通过 Lucky / Nginx 等终止 HTTPS。
 - 分段上传的分段大小、最大对象大小受“设置 → 上传限制”约束。
-- 管理端依赖飞牛统一网关注入的登录态 Header；直接访问 Socket 会被拒绝。
+- 管理端依赖飞牛统一网关注入的登录态 Header；网关 Socket 默认属组 `www-data`、权限 `0660`，并只接受飞牛 Web 服务（或 root）连接，直接访问 Socket 会被拒绝。属组无法设置时会回退到 `0666` 并在日志中明确告警。
 
 ## 目录结构
 

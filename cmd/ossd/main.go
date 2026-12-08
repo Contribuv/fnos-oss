@@ -151,12 +151,16 @@ func main() {
 				logger.Error("create socket directory", "error", err)
 				os.Exit(1)
 			}
-			uln, err := net.Listen("unix", cfg.SocketPath)
+			uln, err := listenGatewaySocket(gatewaySocketOptions{
+				Path:    cfg.SocketPath,
+				Group:   cfg.SocketGroup,
+				DevMode: cfg.DevMode,
+				Logger:  logger,
+			})
 			if err != nil {
 				logger.Error("listen on gateway socket", "path", cfg.SocketPath, "error", err)
 				os.Exit(1)
 			}
-			_ = os.Chmod(cfg.SocketPath, 0o666)
 			adminHTTP := &http.Server{Handler: adminServer, ReadHeaderTimeout: 30 * time.Second}
 			servers = append(servers, adminHTTP)
 			go func() {
