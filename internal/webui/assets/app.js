@@ -1479,12 +1479,23 @@ TLS             局域网 http，公网请使用 https 反代`,
     }
   }
 
+  // 锚点跳转只滚动当前文档，不使用 scrollIntoView：后者会连带滚动所有祖先
+  // 滚动容器。管理端嵌在飞牛桌面窗口里，窗口外层是 overflow:hidden 但脚本仍
+  // 可滚动，一旦被带动几像素，整个窗口就会上移、底部露出缝隙。这里按元素的
+  // scroll-margin-top 计算目标位置，只调用 window.scrollTo。
+  function scrollToAnchor(el) {
+    if (!el) return;
+    const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - margin);
+    window.scrollTo({ top, behavior: "smooth" });
+  }
+
   // 开发文档支持 #/docs?section=xxx 直接定位到指定章节（旧链接仍然可用）。
   function scrollToDocSection(id) {
     const target = document.getElementById(`doc-${id}`);
     if (!target) return;
     if (tocSpy) tocSpy.jump(id);
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToAnchor(target);
   }
 
   async function renderGuide() {
@@ -2790,15 +2801,13 @@ sudo systemctl status frpc`)}
         case "doc-jump": {
           if (tocSpy) tocSpy.jump(el.dataset.doc);
           closeToc(el);
-          const target = document.getElementById(`doc-${el.dataset.doc}`);
-          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+          scrollToAnchor(document.getElementById(`doc-${el.dataset.doc}`));
           break;
         }
         case "guide-jump": {
           if (tocSpy) tocSpy.jump(el.dataset.guide);
           closeToc(el);
-          const target = document.getElementById(`guide-${el.dataset.guide}`);
-          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+          scrollToAnchor(document.getElementById(`guide-${el.dataset.guide}`));
           break;
         }
         case "refresh": await route(); break;
