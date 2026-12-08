@@ -1,5 +1,5 @@
 appname=fnos-oss
-version=1.0.40
+version=1.0.41
 display_name=轻量对象存储
 desc=轻量、私有部署的 S3 兼容对象存储。支持存储桶、访问密钥、分段上传、分享链接与公共读策略。可直接对接 Typecho 博客（开源插件），也可按开发文档自行接入博客、图床等应用。
 platform=x86
@@ -16,4 +16,4 @@ ctl_stop=true
 service_port=9100
 checkport=false
 disable_authorization_path=false
-changelog=管理端视觉整体重做，统一石墨深色外壳与蓝色强调，更新侧栏、卡片、表格、表单和弹窗样式，并适配浅色主题、窄屏与减少动态效果；修复使用说明和开发文档目录跳转导致飞牛桌面窗口上移、底部露出缝隙的问题。
+changelog=修复管理端权限提示页在飞牛桌面窗口内按内容收缩、贴左显示并裁切文字的问题；提示卡片现在占满窗口并居中，窄屏下也不会横向溢出。

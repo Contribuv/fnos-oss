@@ -772,6 +772,9 @@ body.nav-lock { overflow: hidden; }
 .toast svg { width: 16px; height: 16px; flex: none; }
 
 /* ---------------------------------------------------------------- error page */
+/* gate 直接渲染进 #app，而 .app 是 flex 容器：不设 flex 时卡片会按内容
+   收缩并贴左，在飞牛桌面 iframe 里尤其明显。占满整行后由 .gate 自己居中。 */
+.app > .gate { flex: 1; min-width: 0; }
 .gate {
   min-height: 100vh; display: grid; place-items: center; padding: 24px;
   background:
@@ -779,7 +782,7 @@ body.nav-lock { overflow: hidden; }
     var(--bg);
 }
 .gate-card {
-  max-width: 460px; text-align: center; background: var(--surface);
+  width: 100%; max-width: 460px; text-align: center; background: var(--surface);
   border: 1px solid var(--border); border-radius: 18px; padding: 38px 32px;
   box-shadow: 0 30px 80px -40px rgba(16, 28, 48, .4);
 }
