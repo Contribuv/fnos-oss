@@ -93,6 +93,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec.Header().Set("Server", "fnos-oss")
 
 	var ai *authInfo
+	// skipLog keeps probes out of the activity list: health checks, CORS
+	// preflights and anonymous requests that name a bucket which does not
+	// exist (browsers asking for /sw.js or /favicon.ico) are noise, not
+	// storage activity.
+	skipLog := false
 	defer func() {
 		if p := recover(); p != nil {
 			s.Logger.Error("panic while handling request", "path", r.URL.Path, "panic", p)
@@ -100,7 +105,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				writeError(rec, r, errInternal)
 			}
 		}
-		if s.OnRequest != nil {
+		if s.OnRequest != nil && !skipLog {
 			entry := AccessLog{
 				Time: start, Method: r.Method, Path: r.URL.Path,
 				Status: rec.status, Bytes: rec.bytes, Duration: time.Since(start),
@@ -113,6 +118,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	if r.URL.Path == "/__health" {
+		skipLog = true
 		rec.Header().Set("Content-Type", "application/json")
 		_, _ = rec.Write([]byte(`{"ok":true}`))
 		return
@@ -120,6 +126,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	s.applyCORS(rec, r)
 	if r.Method == http.MethodOptions {
+		skipLog = true
 		rec.WriteHeader(http.StatusOK)
 		return
 	}
@@ -135,6 +142,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.authorize(r, bucket, key, ai); err != nil {
+		if ai == nil && err == errNoSuchBucket {
+			// Anonymous callers learn nothing about which buckets exist, and
+			// browser probes such as /sw.js never reach the activity list.
+			skipLog = true
+			writeError(rec, r, errAccessDenied)
+			return
+		}
 		writeError(rec, r, err)
 		return
 	}
@@ -184,7 +198,12 @@ func (s *Server) authorize(r *http.Request, bucket, key string, ai *authInfo) er
 		return errNoSuchBucket
 	}
 	if b.Policy == "public-read" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && key != "" {
-		return nil
+		// Anonymous callers may read the object itself, but not the bucket's
+		// multipart or ACL sub-resources.
+		q := r.URL.Query()
+		if !q.Has("uploadId") && !q.Has("acl") {
+			return nil
+		}
 	}
 	return errAccessDenied.withMessage("Anonymous access is only allowed for objects in public-read buckets.")
 }
@@ -625,13 +644,26 @@ func (s *Server) handleGetObject(w http.ResponseWriter, r *http.Request, bucket,
 }
 
 func (s *Server) handleCopyObject(w http.ResponseWriter, r *http.Request, bucket, key string, ai *authInfo) error {
+	if !store.ValidObjectKey(key) {
+		return errInvalidArgument.withMessage("Invalid object key.")
+	}
 	src := r.Header.Get("x-amz-copy-source")
-	src, _ = url.QueryUnescape(src)
+	// Copy sources use escaped path syntax; QueryUnescape would turn a literal
+	// '+' in a key into a space.
+	src, _ = url.PathUnescape(src)
 	src = strings.TrimPrefix(src, "/")
 	srcBucket, srcKey, _ := strings.Cut(src, "/")
 	srcKey, _, _ = strings.Cut(srcKey, "?")
 	if srcBucket == "" || srcKey == "" {
 		return errInvalidArgument.withMessage("Invalid x-amz-copy-source.")
+	}
+	if !store.ValidObjectKey(srcKey) {
+		return errInvalidArgument.withMessage("Invalid x-amz-copy-source.")
+	}
+	// authorize only checked the destination bucket. A key scoped to one bucket
+	// must not be able to copy an object out of another bucket.
+	if ai != nil && !ai.allowsBucket(srcBucket) {
+		return errAccessDenied.withMessage("This access key is not allowed to access the copy source bucket.")
 	}
 	f, srcMeta, err := s.Store.OpenObject(srcBucket, srcKey)
 	if err != nil {
@@ -713,6 +745,9 @@ func (s *Server) handleDeleteObjects(w http.ResponseWriter, r *http.Request, buc
 // ---------------------------------------------------------------- multipart
 
 func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request, bucket, key string) error {
+	if !store.ValidObjectKey(key) {
+		return errInvalidArgument.withMessage("Invalid object key.")
+	}
 	meta := objectFromRequest(r, key)
 	u, err := s.Store.CreateUpload(store.Upload{
 		Bucket: bucket, Key: key, ContentType: meta.ContentType,

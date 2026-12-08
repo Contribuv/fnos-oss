@@ -127,7 +127,18 @@ func ValidBucketName(name string) bool {
 }
 
 func ValidObjectKey(key string) bool {
-	return key != "" && len(key) <= 1024 && !strings.Contains(key, "\x00")
+	if key == "" || len(key) > 1024 || strings.ContainsRune(key, 0) || strings.HasSuffix(key, "/") {
+		return false
+	}
+	// Object keys follow the documented rule: no empty, '.' or '..' segments.
+	// File-bound buckets enforce this on disk; the internal blob layout must
+	// reject the same keys so both bucket types behave identically.
+	for _, seg := range strings.Split(key, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 func objKey(bucket, key string) []byte {

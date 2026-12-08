@@ -68,7 +68,7 @@ func TestValidNames(t *testing.T) {
 	if !ValidObjectKey(strings.Repeat("k", 1024)) {
 		t.Error("1024-byte object key should be valid")
 	}
-	for _, key := range []string{"", strings.Repeat("k", 1025), "bad\x00key"} {
+	for _, key := range []string{"", strings.Repeat("k", 1025), "bad\x00key", "a//b", "a/./b", "a/../b", "../escape", "trailing/"} {
 		if ValidObjectKey(key) {
 			t.Errorf("ValidObjectKey(%q) = true, want false", key)
 		}

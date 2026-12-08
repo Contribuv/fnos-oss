@@ -99,3 +99,32 @@ func TestScopedKeyCannotCreateBucket(t *testing.T) {
 		t.Fatalf("scoped key created a bucket: status = %d", rec.Code)
 	}
 }
+
+// A key scoped to one bucket must not be able to use CopyObject to pull an
+// object out of another bucket.
+func TestScopedKeyCannotCopyAcrossBuckets(t *testing.T) {
+	s, admin := newTestServer(t)
+	for _, b := range []string{"alpha", "beta"} {
+		if _, err := s.Store.CreateBucket(b); err != nil {
+			t.Fatalf("create bucket %s: %v", b, err)
+		}
+	}
+	if rec := doScoped(t, s, admin, "PUT", "/beta/secret.txt", "top secret"); rec.Code != http.StatusOK {
+		t.Fatalf("seed beta = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	scoped, err := s.Store.CreateKeyScoped("alpha-only", []string{"alpha"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := scopedRequest(t, s, scoped, "PUT", "/alpha/leak.txt", "")
+	req.Header.Set("x-amz-copy-source", "/beta/secret.txt")
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-bucket copy = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if _, _, err := s.Store.OpenObject("alpha", "leak.txt"); err == nil {
+		t.Fatal("cross-bucket copy leaked the source object")
+	}
+}
