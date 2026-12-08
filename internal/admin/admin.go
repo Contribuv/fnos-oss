@@ -903,8 +903,18 @@ func (a *Admin) handleUpload(w http.ResponseWriter, r *http.Request, bucket stri
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "存储桶不存在。"})
 		return
 	}
+	// The S3 endpoint enforces the configured per-object limit, so the console
+	// must too: otherwise a second path can fill the disk past that setting.
+	maxSize := int64(0)
+	if settings, err := a.Store.Settings(); err == nil {
+		maxSize = settings.MaxUploadSize
+	}
+	bodyLimit := int64(64 << 30)
+	if maxSize > 0 {
+		bodyLimit = maxSize + (1 << 20)
+	}
 	// Allow generous admin uploads but never buffer the whole object in memory.
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<30)
+	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 	reader, err := r.MultipartReader()
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请使用 multipart/form-data 上传。"})
@@ -972,9 +982,21 @@ func (a *Admin) handleUpload(w http.ResponseWriter, r *http.Request, bucket stri
 		_ = removeFile(tmpName)
 	}()
 	h := md5.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), filePart)
+	var src io.Reader = filePart
+	if maxSize > 0 {
+		// Read one extra byte so an oversized file is rejected instead of being
+		// silently truncated at the limit.
+		src = io.LimitReader(filePart, maxSize+1)
+	}
+	n, err := io.Copy(io.MultiWriter(tmp, h), src)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "上传中断：" + err.Error()})
+		return
+	}
+	if maxSize > 0 && n > maxSize {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
+			"error": "单个对象最多 " + formatUploadLimit(maxSize) + "，可在「通用设置 → 跨域与上传限制」中调整。",
+		})
 		return
 	}
 	if err := tmp.Close(); err != nil {
@@ -990,6 +1012,22 @@ func (a *Admin) handleUpload(w http.ResponseWriter, r *http.Request, bucket stri
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"object": meta})
+}
+
+// formatUploadLimit renders the configured limit the same way the settings
+// page does (whole megabytes) while still handling API-set values.
+func formatUploadLimit(n int64) string {
+	const mib = int64(1 << 20)
+	switch {
+	case n >= mib && n%mib == 0:
+		return fmt.Sprintf("%d MB", n/mib)
+	case n >= mib:
+		return fmt.Sprintf("%.1f MB", float64(n)/float64(mib))
+	case n >= 1024:
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%d 字节", n)
+	}
 }
 
 // contentTypeByExtension fills in the gaps where browsers send

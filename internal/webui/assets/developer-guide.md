@@ -155,7 +155,7 @@ aws --endpoint-url {{ENDPOINT}} s3 presign s3://demo/photos/a.jpg --expires-in 9
 | 跨域配置 | `GetBucketCors` / `PutBucketCors` | 浏览器直传需要 |
 | 临时链接 | 预签名 GET / PUT | 1 ~ 604800 秒 |
 
-不支持：版本控制、生命周期、对象锁、静态网站托管、Bucket Notification、S3 Select、多账号 IAM/ACL、跨节点复制、分段复制（`x-amz-copy-source-range`）。
+不支持：版本控制（`PutBucketVersioning` 设为 `Enabled` 返回 501，`Suspended` 视为保持未启用）、生命周期、对象锁、静态网站托管、Bucket Notification、S3 Select、多账号 IAM/ACL、跨节点复制、分段复制（`x-amz-copy-source-range`）。
 
 ## 4. 桶与对象语义
 

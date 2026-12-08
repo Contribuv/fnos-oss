@@ -1307,7 +1307,7 @@ TLS             局域网 http，公网请使用 https 反代`,
               <div class="field">
                 <label for="max-upload">单对象最大大小（MB）</label>
                 <input class="input" id="max-upload" type="number" min="0" step="1" value="${state.settings.maxUploadSize ? Math.round(state.settings.maxUploadSize / (1024 * 1024)) : 0}">
-                <div class="help">填 0 表示不限制。限制同时作用于 PUT 与分段上传的单个分段。</div>
+                <div class="help">填 0 表示不限制。限制同时作用于 S3 的 PUT、分段上传的单个分段，以及管理端手动上传。</div>
               </div>
             </div>
           </div>

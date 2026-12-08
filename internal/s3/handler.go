@@ -381,12 +381,25 @@ func (s *Server) handleGetVersioning(w http.ResponseWriter, r *http.Request) err
 }
 
 func (s *Server) handlePutVersioning(w http.ResponseWriter, r *http.Request, bucket string) error {
-	// Versioning is not implemented; accept the call so clients can proceed.
 	if _, err := s.Store.GetBucket(bucket); err != nil {
 		return errNoSuchBucket
 	}
-	w.WriteHeader(http.StatusOK)
-	return nil
+	var req versioningConfiguration
+	if err := xml.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		return errMalformedXML
+	}
+	switch strings.ToLower(strings.TrimSpace(req.Status)) {
+	case "suspended":
+		// The bucket is always unversioned, so keeping that state is a no-op.
+		w.WriteHeader(http.StatusOK)
+		return nil
+	case "enabled":
+		// Do not acknowledge versioning with a fake 200: clients would start
+		// relying on version IDs that are never generated.
+		return errNotImplemented.withMessage("Object versioning is not supported; the bucket stays unversioned.")
+	default:
+		return errMalformedXML
+	}
 }
 
 func (s *Server) handleGetACL(w http.ResponseWriter, r *http.Request) error {
