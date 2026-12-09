@@ -35,9 +35,9 @@
 
   // ------------------------------------------------------------- utilities
   const apiUrl = (p) => new URL(String(p).replace(/^\/+/, ""), document.baseURI).toString();
-  // Feedback lives on the project page so the console never embeds a third-party
-  // comment widget (fnOS WebView blocks most iframes and comment sites need login).
-  const FEEDBACK_URL = "https://www.infowe.site/projects/11#comment-616";
+  // Feedback goes to the developer mailbox: the console never embeds a
+  // third-party comment widget (fnOS WebView blocks most iframes).
+  const FEEDBACK_EMAIL = "website@infowe.site";
 
   async function api(path, opts = {}) {
     const init = { ...opts, headers: { ...(opts.headers || {}) } };
@@ -180,10 +180,17 @@
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.6 6.8-4.2M8.6 13.4l6.8 4.2"/>',
     arrowup: '<path d="m6 15 6-6 6 6"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-    ring: '<circle cx="11" cy="11" r="6.4"/><rect x="12.4" y="12.4" width="5.6" height="5.6" rx="1.6" fill="currentColor" stroke="none"/>',
   };
   const icon = (name, cls = "") =>
     `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+
+  // 移动端抽屉品牌图标，与 favicon.svg、飞牛桌面应用图标保持同一套图形
+  const BRAND_LOGO = `<svg class="side-brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="16" fill="#1b2432"/>
+      <circle cx="31" cy="31" r="14" fill="none" stroke="#ffffff" stroke-width="6"/>
+      <rect x="32.25" y="32.25" width="16.5" height="16.5" rx="5.5" fill="#1b2432"/>
+      <rect x="34" y="34" width="13" height="13" rx="4" fill="#3468f5"/>
+    </svg>`;
 
   // ------------------------------------------------------------- theme
   // fnOS 1.2.0401+ exposes the theme through the open API:
@@ -340,7 +347,7 @@
       <aside class="sidebar" id="sidebar">
         <div class="side-head">
           <div class="side-brand">
-            <span class="side-brand-mark">${icon("ring")}</span>
+            <span class="side-brand-mark">${BRAND_LOGO}</span>
             <span class="side-brand-text"><b>轻量对象存储</b><i>fnOS OSS</i></span>
           </div>
           <button class="icon-btn side-close" data-act="nav-close" title="收起导航" aria-label="收起导航">${icon("close")}</button>
@@ -1041,22 +1048,22 @@ TLS             局域网 http，公网请使用 https 反代`,
     state.feedbackInfo = info;
     page(`
       <div class="page-head">
-        <div><h1>意见反馈</h1><p>功能建议、问题与使用体验，欢迎到项目页评论区留言。</p></div>
-        <div class="head-actions"><button class="btn btn-primary" data-act="open-feedback">${icon("external")}打开反馈区</button></div>
+        <div><h1>意见反馈</h1><p>功能建议、问题与使用体验，欢迎发邮件给开发者。</p></div>
       </div>
       <div class="stack">
         <div class="card">
-          <div class="card-head"><h2>如何反馈</h2><span class="badge">新窗口打开</span></div>
+          <div class="card-head"><h2>邮件反馈</h2><button class="btn btn-sm" data-act="copy-feedback-email">${icon("copy")}复制邮箱</button></div>
           <div class="card-body">
-            <p class="muted">点击“打开反馈区”会在浏览器中新开窗口，进入项目页面的评论区。应用内不嵌入第三方页面，避免登录态、跨域与嵌入限制影响使用。</p>
-            <div class="callout warn" style="margin-top:12px"><b>请勿公开敏感信息。</b>评论中不要粘贴 Access Key、Secret Key、访问令牌或公网地址。需要排查问题时，可复制下方环境信息，按需脱敏后再提供。</div>
+            <p class="feedback-mail"><code class="mono">${FEEDBACK_EMAIL}</code></p>
+            <p class="muted">请用任意邮箱客户端发送邮件到上面的地址。请在邮件中写清操作步骤、预期结果和实际报错。</p>
+            <div class="callout warn" style="margin-top:12px"><b>请勿发送敏感信息。</b>邮件中不要粘贴 Access Key、Secret Key、访问令牌或公网地址。需要排查问题时，可复制下方环境信息，按需脱敏后再附上。</div>
           </div>
         </div>
         <div class="card">
           <div class="card-head"><h2>环境信息</h2><button class="btn btn-sm" data-act="copy-feedback-info">${icon("copy")}复制</button></div>
           <div class="card-body">
             <div class="code-block feedback-info"><pre>${esc(info)}</pre></div>
-            <div class="help feedback-hint">这些信息有助于定位版本、端口和网络配置问题；复制前请确认不包含不希望公开的地址。</div>
+            <div class="help feedback-hint">这些信息有助于定位版本、端口和网络配置问题；复制后可直接粘贴到邮件正文，发送前请确认不包含不希望外传的地址。</div>
           </div>
         </div>
       </div>`);
@@ -2877,8 +2884,8 @@ sudo systemctl status frpc`)}
         case "restore-upload": await uploadRestore(); break;
         case "restore-restart": await restartApplication(); break;
         case "restore-cancel": await cancelRestore(); break;
-        case "open-feedback": window.open(FEEDBACK_URL, "_blank", "noopener,noreferrer"); break;
         case "copy-feedback-info": await copyText(state.feedbackInfo || ""); break;
+        case "copy-feedback-email": await copyText(FEEDBACK_EMAIL); break;
         case "pick-folder": await pickBucketFolder(); break;
         case "new-key": await newKeyModal(); break;
         case "edit-key-scope": {

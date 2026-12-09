@@ -427,6 +427,8 @@ body.nav-lock { overflow: hidden; }
    instead of forcing horizontal scrolling inside the code block. */
 .code-block.feedback-info pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .feedback-hint { margin-top: 12px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
+.feedback-mail { margin: 0 0 10px; }
+.feedback-mail code { font-size: 15px; font-weight: 600; color: var(--text); background: var(--surface-3); padding: 5px 10px; border-radius: 8px; display: inline-block; overflow-wrap: anywhere; }
 .code-block .btn-copy { position: absolute; right: 8px; top: 8px; background: var(--code-copy-bg); color: var(--code-copy-text); border-color: transparent; box-shadow: none; opacity: .8; }
 .tabs { display: flex; gap: 2px; padding: 3px; background: var(--surface-3); border-radius: 10px; width: fit-content; max-width: 100%; overflow: auto; }
 .tab { border: 0; background: none; padding: 7px 13px; border-radius: 8px; color: var(--text-2); font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: background .14s var(--ease), color .14s var(--ease), box-shadow .14s var(--ease); }
@@ -823,10 +825,10 @@ body.nav-lock { overflow: hidden; }
   .side-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 4px 16px; }
   .side-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .side-brand-mark {
-    width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: none;
-    background: linear-gradient(145deg, #6f96ff, #2f6bff); color: #fff; box-shadow: 0 8px 18px -10px rgba(47, 107, 255, .9);
+    width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; flex: none;
+    overflow: hidden; box-shadow: 0 8px 18px -12px rgba(3, 8, 18, .85);
   }
-  .side-brand-mark svg { width: 18px; height: 18px; }
+  .side-brand-mark .side-brand-logo { width: 100%; height: 100%; display: block; }
   .side-brand-text { display: grid; line-height: 1.3; min-width: 0; }
   .side-brand-text b { font-size: 13.5px; font-weight: 600; color: var(--rail-text-strong); }
   .side-brand-text i { font-style: normal; font-size: 10.5px; letter-spacing: .04em; color: var(--rail-text); }
@@ -854,7 +856,7 @@ body.nav-lock { overflow: hidden; }
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .topbar-left { flex: 1 1 auto; overflow: hidden; }
+  .topbar-left { flex: 1 1 auto; min-width: 0; }
   .top-actions { flex: none; }
   .crumb { overflow: hidden; white-space: nowrap; }
   .crumb > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
