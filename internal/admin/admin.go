@@ -139,7 +139,11 @@ type Admin struct {
 	Started  time.Time
 	Activity *Activity
 	ProxyLog *ProxyLog
-	assets   fs.FS
+	// RootsFallback reports that the fnOS folder authorisation could not be read
+	// at startup and the previous grant set is in use. The console shows a hint
+	// so an upgrade that reset the api-scope does not look like lost buckets.
+	RootsFallback bool
+	assets        fs.FS
 }
 
 func New(st *store.Store, cfg config.Config, started time.Time, act *Activity, proxyLog *ProxyLog) *Admin {
@@ -440,6 +444,7 @@ func (a *Admin) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"port":           a.Cfg.Port,
 		"dataDir":        a.Cfg.DataDir,
 		"gatewayPrefix":  a.Cfg.GatewayPrefix,
+		"rootsFallback":  a.RootsFallback,
 		"endpoint":       a.endpoint(r),
 		"publicEndpoint": settings.PublicEndpoint,
 		"lanAddresses":   lanIPv4s(),
@@ -505,7 +510,7 @@ func (a *Admin) handleCreateBucket(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, store.ErrRootPathInUse):
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "该目录已绑定到其他存储桶，请选择另一个目录。"})
 		case errors.Is(err, store.ErrInvalidRootPath):
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目录不可用：" + err.Error() + "。请确认目录存在且已授权给应用。"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目录不可用：" + err.Error() + "。请确认目录存在，并在“应用中心 → 应用设置 → 可访问文件”中授权给本应用。"})
 		case strings.Contains(err.Error(), "exists"):
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "同名存储桶已存在。"})
 		default:
@@ -525,6 +530,12 @@ func (a *Admin) refreshAllowedRoots(ctx context.Context) {
 	defer cancel()
 	if paths, err := trimapi.SharedFolders(ctx, trimapi.AppName()); err == nil {
 		roots = append(roots, paths...)
+		_ = store.SaveAllowedRootsCache(a.Store.DataDir(), store.FilterVolumeRoots(roots))
+	} else {
+		// A failed lookup must never shrink the sandbox: an empty result here
+		// would break every bucket bound to an already authorised folder.
+		roots = append(roots, a.Store.AllowedRoots()...)
+		roots = append(roots, store.LoadAllowedRootsCache(a.Store.DataDir())...)
 	}
 	a.Store.SetAllowedRoots(store.FilterVolumeRoots(roots))
 }
@@ -685,7 +696,7 @@ func (a *Admin) handlePatchBucket(w http.ResponseWriter, r *http.Request, name s
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "该目录已绑定到其他存储桶，请选择另一个目录。"})
 		return
 	case errors.Is(err, store.ErrInvalidRootPath):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目录不可用：" + err.Error() + "。请确认目录存在且已授权给应用。"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目录不可用：" + err.Error() + "。请确认目录存在，并在“应用中心 → 应用设置 → 可访问文件”中授权给本应用。"})
 		return
 	default:
 		writeErr(w, err)

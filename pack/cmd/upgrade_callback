@@ -3,5 +3,10 @@
 set -u
 CMD_DIR=$(cd "$(dirname "$0")" && pwd)
 chmod +x "${TRIM_APPDEST}/fnososs" 2>/dev/null || true
-bash "${CMD_DIR}/main" start >/dev/null 2>&1 || true
+# Surface a failed start instead of hiding it: a silently stopped app right
+# after an upgrade looks like lost configuration to the user.
+if ! bash "${CMD_DIR}/main" start; then
+    echo "升级后服务启动失败。数据与快照仍保留在应用数据卷，请查看 app.log 或重启应用重试。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+    exit 1
+fi
 exit 0

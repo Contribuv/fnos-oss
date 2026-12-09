@@ -1,5 +1,5 @@
 appname=fnos-oss
-version=1.0.42
+version=1.0.43
 display_name=轻量对象存储
 desc=轻量、私有部署的 S3 兼容对象存储。支持存储桶、访问密钥、分段上传、分享链接与公共读策略。可直接对接 Typecho 博客（开源插件），也可按开发文档自行接入博客、图床等应用。
 platform=x86
@@ -16,4 +16,4 @@ ctl_stop=true
 service_port=9100
 checkport=false
 disable_authorization_path=false
-changelog=移动端侧栏品牌图标改为与应用图标一致的图形；修复顶栏菜单按钮悬停背景左侧被裁切的问题；意见反馈改为邮件反馈，页面直接展示开发者邮箱并支持一键复制，移除跳转项目页评论区的入口。
+changelog=修复升级后文件夹授权失效导致存储桶像是丢失的问题：新增目录授权缓存，飞牛暂未刷新「可访问文件」时沿用上次授权；保存目录授权后自动重启并立即生效；升级路径不再把自定义 S3 端口重置为 9100；升级前自动快照 meta.db，启动失败不再静默。

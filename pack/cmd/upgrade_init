@@ -3,4 +3,20 @@
 set -u
 CMD_DIR=$(cd "$(dirname "$0")" && pwd)
 bash "${CMD_DIR}/main" stop >/dev/null 2>&1 || true
+
+# An upgrade must never cost the user their buckets and keys. Keep a snapshot of
+# the metadata database (typically a few MB) before the new version starts, so a
+# failed upgrade that ends in a reinstall can still be rolled back by copying it
+# back to data/meta.db. Keep the three most recent snapshots only.
+DATA="${TRIM_PKGVAR}/data"
+if [ -f "${DATA}/meta.db" ]; then
+    STAMP=$(date '+%Y%m%d-%H%M%S')
+    SNAP="${TRIM_PKGVAR}/meta.db.pre-${STAMP}"
+    if cp -p "${DATA}/meta.db" "${SNAP}" 2>/dev/null; then
+        ls -1t "${TRIM_PKGVAR}"/meta.db.pre-* 2>/dev/null | tail -n +4 | while IFS= read -r old; do
+            rm -f "${old}" 2>/dev/null || true
+        done
+        echo "$(date '+%Y-%m-%d %H:%M:%S') - pre-upgrade snapshot ${SNAP}" >> "${TRIM_PKGVAR}/app.log" 2>/dev/null || true
+    fi
+fi
 exit 0

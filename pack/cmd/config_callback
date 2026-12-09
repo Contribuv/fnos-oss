@@ -18,11 +18,15 @@ valid_port() {
 }
 
 # Folder authorization changes arrive without wizard_port. The system may stop
-# the app while updating ACLs, so start it again; main start is idempotent and
-# does nothing when the service is already running.
+# the app while updating ACLs, and a running process keeps the authorisations it
+# read at startup, so restart instead of start: without the restart a newly
+# granted folder is rejected until the user restarts the app by hand.
 if [ -z "${PORT}" ]; then
-    log "config changed without port, ensuring service is running"
-    bash "${CMD_DIR}/main" start >/dev/null 2>&1 || true
+    log "config changed without port, restarting to reload folder authorisations"
+    if ! bash "${CMD_DIR}/main" restart >/dev/null 2>&1; then
+        log "restart failed, trying start"
+        bash "${CMD_DIR}/main" start >/dev/null 2>&1 || true
+    fi
     exit 0
 fi
 

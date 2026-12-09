@@ -494,6 +494,13 @@
         </div>
       </div>
       ${state.bannerDismissed ? "" : banner()}
+      ${ov.rootsFallback ? `<div class="banner warn">
+        <div class="b-icon">${icon("folder")}</div>
+        <div class="b-body">
+          <b>目录授权暂时读取失败，已沿用上次授权的目录</b>
+          <p>升级后飞牛可能尚未刷新「可访问文件」授权。已绑定的文件夹存储桶仍可正常访问；如需新建或改绑目录，请到「应用中心 → 应用设置 → 可访问文件」重新保存授权。</p>
+        </div>
+      </div>` : ""}
       <div class="stack" style="margin-top:16px">
         <div class="stat-grid">
           ${stat("存储桶", fmtNum(st.buckets), "个", "bucket")}
@@ -2552,8 +2559,8 @@ sudo systemctl status frpc`)}
     const detail = {
       1: "当前飞牛账号不是管理员，请用管理员账号登录飞牛桌面后重试",
       1000001: "飞牛登录状态已失效，请重新登录",
-      1000002: "应用缺少文件授权 Scope，请升级到 1.0.1 后重新安装",
-      1003103: "应用权限校验失败，请升级到 1.0.1 并在应用中心重新安装",
+      1000002: "应用缺少文件授权权限，请更新到最新版本后重新安装",
+      1003103: "飞牛未刷新本应用的目录授权，请到「应用中心 → 应用设置 → 可访问文件」重新保存授权；仍失败时卸载重装（数据会保留）",
       1000030: "当前路径不支持该操作，请换一个目录",
       1000701: "目录不存在，请重新选择",
     }[code];
@@ -2574,9 +2581,11 @@ sudo systemctl status frpc`)}
   async function sharedAccessHint() {
     try {
       const diag = await api("/api/shared-folders");
-      if (!diag.available) return "";
+      if (!diag.available) {
+        return "；暂时无法读取飞牛目录授权，应用会沿用上次授权的目录，可稍后重试";
+      }
       if (!diag.paths || !diag.paths.length) {
-        return "；当前应用未获得任何目录授权，请确认已安装 1.0.1 并在应用设置中授权目录";
+        return "；当前应用未获得任何目录授权，请到应用中心 → 应用设置 → 可访问文件 添加目录并保存";
       }
       return `；当前已授权 ${diag.paths.length} 个目录`;
     } catch (e) {

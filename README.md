@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.42-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.42)
+[![Version](https://img.shields.io/badge/version-1.0.43-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.43)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -71,8 +71,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.42_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.42_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.43_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.43_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -163,6 +163,8 @@ aws --endpoint-url http://NAS_IP:9100 s3 ls
   - `meta.db`：bbolt 元数据（桶、对象索引、密钥、设置）
   - `objects/`：对象内容，按对象键的 SHA-256 分片存放
   - `uploads/`、`tmp/`：分段上传与写入临时文件
+  - `allowed-roots.json`：最近一次从飞牛获取的授权目录；升级后宿主授权暂未刷新时，用它沿用原有目录，避免文件夹绑定的桶看起来是空的
+- 升级前会自动把 `meta.db` 快照为 `${TRIM_PKGVAR}/meta.db.pre-日期时间`（保留最近 3 份）；升级异常时可复制回 `data/meta.db` 回滚
 - 备份建议：管理端“设置 → 备份与恢复”可下载完整备份（`.tar.gz`）或 `meta.db`，也可在同一页面上传恢复；备份在服务运行时流式生成，不需要停机。
 - 恢复：上传的恢复包先校验并暂存到 `data/.restore/pending`，**重启应用时**才替换数据。应用会把现有数据移到 `data/.restore/backup-时间`，确认无误后可手动删除，因此恢复可回退。只恢复 `meta.db` 时对象文件不变，索引指向的对象缺失时下载会失败。飞牛环境下页面提供“立即重启并应用”按钮；开发模式需手动重启。
 - 卸载：卸载向导可选择“保留数据”（默认：停止服务并删除应用文件，保留数据卷）或“同时删除数据”（永久删除数据目录以及安装时留下的 `data.keep-*` 备份，不可恢复）。
@@ -209,6 +211,7 @@ go test ./...
 - 不内置 TLS；公网请通过 Lucky / Nginx 等终止 HTTPS。
 - 分段上传的分段大小、最大对象大小受“设置 → 上传限制”约束。
 - 管理端依赖飞牛统一网关注入的登录态 Header；网关 Socket 默认属组 `www-data`、权限 `0660`，并只接受飞牛 Web 服务（或 root）连接，直接访问 Socket 会被拒绝。属组无法设置时会回退到 `0666` 并在日志中明确告警。
+- 升级后飞牛可能暂未刷新「可访问文件」授权（选择目录返回 `code 1003103`）。应用会沿用上次授权的目录继续提供已绑定的桶；请到「应用中心 → 应用设置 → 可访问文件」重新保存授权，服务会自动重启并读取新的目录。
 
 ## 目录结构
 
@@ -226,14 +229,22 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.42 · 2026-12-09
+### v1.0.43 · 2026-12-09
+
+- 修复升级后文件夹授权失效、存储桶看起来“配置丢失”的问题：新增目录授权缓存（`data/allowed-roots.json`），飞牛暂未刷新「可访问文件」时沿用上次授权，已绑定的文件夹存储桶继续可用
+- 保存「可访问文件」授权后自动重启服务，新授权目录立即生效，无需手动重启
+- 修复部分升级路径未经过安装向导时把自定义 S3 端口重置为 9100 的问题
+- 升级前自动快照 `meta.db` 为 `meta.db.pre-日期时间`（保留最近 3 份），升级后启动失败不再静默
+- 概览页在沿用旧授权时显示提示；目录选择失败（`1003103` 等）的说明改为可执行步骤，不再提示“升级到 1.0.1”
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.42 · 2026-12-09
 
 - 移动端侧栏品牌图标改为与应用图标一致的图形（深色圆角底 + 圆环 + 蓝色方块），不再使用蓝色渐变底加线性图标
 - 修复移动端顶栏菜单按钮悬停背景左侧被父容器裁切、只显示一部分的问题
 - 意见反馈改为邮件反馈：页面直接展示开发者邮箱 `website@infowe.site` 并支持一键复制，说明改为用任意邮箱客户端发送；移除跳转项目页评论区的入口
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.41 · 2026-12-08
 

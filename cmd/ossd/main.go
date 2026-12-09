@@ -64,15 +64,31 @@ func main() {
 	// paths injected into the environment with the scoped open API, and keep
 	// only real /vol* volumes; everything else is rejected by the store.
 	roots := store.AccessibleRootsFromEnv()
+	rootsFallback := false
 	apiCtx, apiCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	shared, err := trimapi.SharedFolders(apiCtx, trimapi.AppName())
 	apiCancel()
 	if err == nil {
 		roots = append(roots, shared...)
-	} else if cfg.DevMode {
-		logger.Debug("fnOS shared folder API unavailable", "error", err)
+		if err := store.SaveAllowedRootsCache(cfg.DataDir, store.FilterVolumeRoots(roots)); err != nil {
+			logger.Warn("save folder authorisation cache", "error", err)
+		}
 	} else {
-		logger.Warn("fnOS shared folder API unavailable", "error", err)
+		// fnOS can drop the app's api-scope across an upgrade until the
+		// administrator saves the folder permissions again. Reusing the last
+		// granted set keeps file-bound buckets usable in the meantime instead of
+		// making them look empty.
+		cached := store.LoadAllowedRootsCache(cfg.DataDir)
+		if len(cached) > 0 {
+			roots = append(roots, cached...)
+			rootsFallback = true
+			logger.Warn("fnOS shared folder API unavailable; reusing last authorised folders",
+				"error", err, "cached", len(cached))
+		} else if cfg.DevMode {
+			logger.Debug("fnOS shared folder API unavailable", "error", err)
+		} else {
+			logger.Warn("fnOS shared folder API unavailable", "error", err)
+		}
 	}
 	st.SetAllowedRoots(store.FilterVolumeRoots(roots))
 	logger.Info("authorised bucket roots", "roots", st.AllowedRoots())
@@ -91,6 +107,7 @@ func main() {
 		OnRequest: activity.Add,
 	}
 	adminServer := admin.New(st, cfg, started, activity, proxyLog)
+	adminServer.RootsFallback = rootsFallback
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

@@ -14,7 +14,22 @@ valid_port() {
     [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]
 }
 
-PORT="${wizard_port:-9100}"
+PORT="${wizard_port:-}"
+EXISTING_CFG="${TRIM_PKGETC}/oss.json"
+# fnOS runs this callback on some upgrade paths without the install wizard. An
+# empty wizard_port then used to rewrite oss.json with the default 9100 and reset
+# a custom S3 port. Keep the saved configuration and only touch data when the
+# wizard explicitly asked for a fresh install.
+if [ -z "${PORT}" ] && [ -f "${EXISTING_CFG}" ] && [ "${wizard_data_mode:-keep}" != "fresh" ]; then
+    mkdir -p "${TRIM_PKGETC}" "${TRIM_PKGVAR}/data" 2>/dev/null || true
+    chmod +x "${TRIM_APPDEST}/fnososs" 2>/dev/null || true
+    if [ -n "${TRIM_USERNAME:-}" ] && [ -n "${TRIM_GROUPNAME:-}" ]; then
+        chown -R "${TRIM_USERNAME}:${TRIM_GROUPNAME}" "${TRIM_PKGETC}" "${TRIM_PKGVAR}" 2>/dev/null || true
+    fi
+    log "install without wizard_port: kept existing oss.json"
+    exit 0
+fi
+PORT="${PORT:-9100}"
 if ! valid_port "${PORT}"; then
     echo "S3 端口无效：${PORT}。请在应用设置中填写 1024-65535 之间的端口。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
     log "invalid wizard_port=${PORT}"
