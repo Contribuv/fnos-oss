@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.43-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.43)
+[![Version](https://img.shields.io/badge/version-1.0.44-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.44)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -22,6 +22,7 @@
 - 桶策略：`private` / `public-read`（公共读仅允许匿名下载）
 - 管理端：概览、存储桶、访问密钥、连接配置、网络安全、反向代理、通用设置、使用说明
 - 管理端可将整个存储桶（或当前目录）流式打包为 zip 下载，无需安装客户端
+- 管理端「意见反馈」页可一键下载运行日志（按大小轮转，保留上一份）
 - 文件夹绑定桶只允许 `/vol*` 存储卷下已授权的真实目录，后端统一拦截 `../` 穿越、目录前缀伪装与符号链接绕过
 - 管理端使用飞牛统一网关 + 管理员校验，不额外占用 TCP 端口
 - 安装向导与“应用中心 → 应用设置”均可修改 S3 端口，保存后自动重启
@@ -71,8 +72,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.43_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.43_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.44_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.44_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -229,16 +230,22 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.43 · 2026-12-09
+### v1.0.44 · 2026-12-12
+
+- 意见反馈页新增「下载运行日志」按钮，点击即可下载服务运行日志（启动、错误与关键操作记录），反馈问题时无需 SSH 登录 NAS
+- 运行日志写入 `data/logs/oss.log`，超过 5 MB 自动轮转并保留上一份，下载时按旧到新自动合并
+- 日志仍同时输出到标准错误，飞牛启动脚本的 `app.log` 行为不变
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.43 · 2026-12-09
 
 - 修复升级后文件夹授权失效、存储桶看起来“配置丢失”的问题：新增目录授权缓存（`data/allowed-roots.json`），飞牛暂未刷新「可访问文件」时沿用上次授权，已绑定的文件夹存储桶继续可用
 - 保存「可访问文件」授权后自动重启服务，新授权目录立即生效，无需手动重启
 - 修复部分升级路径未经过安装向导时把自定义 S3 端口重置为 9100 的问题
 - 升级前自动快照 `meta.db` 为 `meta.db.pre-日期时间`（保留最近 3 份），升级后启动失败不再静默
 - 概览页在沿用旧授权时显示提示；目录选择失败（`1003103` 等）的说明改为可执行步骤，不再提示“升级到 1.0.1”
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.42 · 2026-12-09
 

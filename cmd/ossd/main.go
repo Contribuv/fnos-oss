@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"fnososs/internal/admin"
 	"fnososs/internal/config"
 	"fnososs/internal/fnos"
+	"fnososs/internal/logs"
 	"fnososs/internal/restore"
 	"fnososs/internal/s3"
 	"fnososs/internal/store"
@@ -41,8 +43,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
 		os.Exit(1)
 	}
-	logger := newLogger(cfg.LogLevel)
+	logger, logErr := newLogger(cfg)
 	slog.SetDefault(logger)
+	if logErr != nil {
+		logger.Warn("file logging unavailable; run log download will be empty", "error", logErr)
+	}
 
 	// A restore uploaded from the admin console is staged, then applied here
 	// before bbolt opens meta.db. Failures roll back to the previous data and
@@ -222,9 +227,12 @@ func main() {
 	}
 }
 
-func newLogger(level string) *slog.Logger {
+// newLogger writes structured logs to stderr and, when the data volume is
+// writable, to a size-capped file the admin console can download. The stderr
+// copy is still what the fnOS startup script captures in app.log.
+func newLogger(cfg config.Config) (*slog.Logger, error) {
 	var lv slog.Level
-	switch strings.ToLower(level) {
+	switch strings.ToLower(cfg.LogLevel) {
 	case "debug":
 		lv = slog.LevelDebug
 	case "warn":
@@ -234,7 +242,14 @@ func newLogger(level string) *slog.Logger {
 	default:
 		lv = slog.LevelInfo
 	}
-	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lv}))
+	var out io.Writer = os.Stderr
+	file, err := logs.Open(cfg.DataDir)
+	if err != nil {
+		err = fmt.Errorf("open run log: %w", err)
+	} else {
+		out = io.MultiWriter(os.Stderr, file)
+	}
+	return slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: lv})), err
 }
 
 func dirOf(p string) string {

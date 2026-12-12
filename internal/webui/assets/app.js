@@ -1067,6 +1067,13 @@ TLS             局域网 http，公网请使用 https 反代`,
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>运行日志</h2><button class="btn btn-sm" data-act="download-logs">${icon("download")}下载日志</button></div>
+          <div class="card-body">
+            <p class="muted">日志记录了服务启动、出错和关键操作，邮件反馈时附上日志能更快定位问题。</p>
+            <div class="help feedback-hint">日志可能包含 IP、访问路径等运行信息。发送前请先打开文件确认，按需删除不希望外传的内容。</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>环境信息</h2><button class="btn btn-sm" data-act="copy-feedback-info">${icon("copy")}复制</button></div>
           <div class="card-body">
             <div class="code-block feedback-info"><pre>${esc(info)}</pre></div>
@@ -2345,6 +2352,32 @@ sudo systemctl status frpc`)}
     initTocSpy("doc");
   }
 
+  // 运行日志保存在数据目录下，由后端按大小轮转；这里直接取回文件并触发下载，
+  // 避免浏览器跳转后把 404 的 JSON 当成文件展示。
+  async function downloadRunLogs() {
+    const res = await fetch(apiUrl("/api/logs"), { cache: "no-store" });
+    if (!res.ok) {
+      let msg = `下载日志失败（HTTP ${res.status}）`;
+      try {
+        const data = await res.json();
+        if (data && data.error) msg = data.error;
+      } catch { /* 非 JSON 响应，保留默认提示 */ }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get("Content-Disposition") || "";
+    const match = /filename="?([^";]+)"?/i.exec(cd);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = match ? match[1] : "fnos-oss-logs.log";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast("运行日志已下载", "ok");
+  }
+
   // 下载前把当前实例的地址写进文档：用户可以直接把文件丢给 AI 生成对接代码。
   async function downloadDeveloperGuide() {
     const [ov, settingsData] = await Promise.all([api("/api/overview"), api("/api/settings")]);
@@ -2895,6 +2928,7 @@ sudo systemctl status frpc`)}
         case "restore-cancel": await cancelRestore(); break;
         case "copy-feedback-info": await copyText(state.feedbackInfo || ""); break;
         case "copy-feedback-email": await copyText(FEEDBACK_EMAIL); break;
+        case "download-logs": await downloadRunLogs(); break;
         case "pick-folder": await pickBucketFolder(); break;
         case "new-key": await newKeyModal(); break;
         case "edit-key-scope": {

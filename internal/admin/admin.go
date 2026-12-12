@@ -327,6 +327,8 @@ func (a *Admin) serveAPI(w http.ResponseWriter, r *http.Request, p string) {
 		}
 	case p == "/api/backup" && r.Method == http.MethodGet:
 		a.handleBackup(w, r)
+	case p == "/api/logs" && r.Method == http.MethodGet:
+		a.handleDownloadLogs(w, r)
 	case p == "/api/restore":
 		switch r.Method {
 		case http.MethodGet:
