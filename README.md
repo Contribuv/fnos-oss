@@ -1,6 +1,6 @@
 # fnOS 轻量对象存储（fnos-oss）
 
-[![Version](https://img.shields.io/badge/version-1.0.45-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.45)
+[![Version](https://img.shields.io/badge/version-1.0.46-3b7bff)](https://github.com/Contribuv/fnos-oss/releases/tag/v1.0.46)
 [![Platform](https://img.shields.io/badge/platform-x86%20%7C%20arm-4d8dff)](#安装)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00add8?logo=go&logoColor=white)](https://go.dev/)
 [![fnOS](https://img.shields.io/badge/fnOS-1.2.0%2B-1f2937)](#安装)
@@ -72,8 +72,8 @@ FNPACK=/usr/local/bin/fnpack ./build.sh
 
 输出位于 `dist/`：
 
-- `fnos-oss_1.0.45_x86.fpk` — 供 x86_64 设备安装
-- `fnos-oss_1.0.45_arm.fpk` — 供 ARM64 设备安装
+- `fnos-oss_1.0.46_x86.fpk` — 供 x86_64 设备安装
+- `fnos-oss_1.0.46_arm.fpk` — 供 ARM64 设备安装
 
 应用包含 Linux 原生二进制，飞牛要求 `manifest` 的 `platform` 与实际架构一致（只接受 `x86` / `arm` / `all`，其中 `all` 仅适用于不含架构相关二进制的包），因此同时支持两种设备的方式是**同一版本打两个包**：`pack/manifest` 保留模板值 `platform=x86`，构建脚本在每个架构的暂存目录里把它改写为对应架构，源文件本身不被修改。应用上架或发布时请同时上传两份包，或让 ARM 用户下载 `_arm.fpk`。
 
@@ -230,7 +230,15 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 
 ## 更新日志
 
-### v1.0.45 · 2026-12-26
+### v1.0.46 · 2026-12-26
+
+- 优化侧栏底部排版：将当前用户信息移至上方、运行状态移至下方，并整合为一张圆角卡片，与导航项左右对齐
+- 头像升级为 32px 品牌配色圆角块，角色与状态文字层级更清晰，浅色 / 深色与移动端抽屉同步适配
+
+<details>
+<summary>历史版本</summary>
+
+#### v1.0.45 · 2026-12-26
 
 - 管理端整体改为飞牛官方 Semi Design 风格：统一浅色 / 深色令牌、侧栏与 12px 圆角内容面板、填充按钮与输入框、细线卡片、表格、弹窗与 Toast
 - PC 版侧栏隐藏品牌头（不再显示顶部应用名），移动端抽屉保留品牌头与关闭按钮；页面描述与引用提示块采用左右圆角
@@ -239,9 +247,6 @@ build.ps1 / build.sh 交叉编译 + fnpack 打包
 - 修复快速切换页面时较慢的旧请求返回后覆盖当前页面的问题，页面内容、标题、面包屑与导航高亮保持一致
 - 桌面端内容区独立滚动，使用说明与开发文档目录吸顶、锚点定位与切换页面回到顶部同步适配
 - 更新应用图标为飞牛蓝底白形品牌图形，并修正开发文档副标题孤字换行
-
-<details>
-<summary>历史版本</summary>
 
 #### v1.0.44 · 2026-12-12
 

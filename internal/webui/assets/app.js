@@ -364,12 +364,12 @@
           ${nav2.slice(3).map(item).join("")}
         </nav>
         <div class="side-foot">
-          <div class="side-status">
-            <div class="row"><span><i class="dot"></i>服务运行中</span><span>S3 端口 <b id="side-port">${esc(state.overview ? state.overview.port : "—")}</b></span></div>
-          </div>
           <div class="side-user">
             <div class="avatar">${esc(initial)}</div>
             <div class="user-meta"><b>${esc(name)}</b><span>${s.devMode ? "开发模式" : "飞牛管理员"}</span></div>
+          </div>
+          <div class="side-status">
+            <div class="row"><span><i class="dot"></i>服务运行中</span><span>S3 端口 <b id="side-port">${esc(state.overview ? state.overview.port : "—")}</b></span></div>
           </div>
         </div>
       </aside>
