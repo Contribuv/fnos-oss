@@ -35,9 +35,12 @@
 
   // ------------------------------------------------------------- utilities
   const apiUrl = (p) => new URL(String(p).replace(/^\/+/, ""), document.baseURI).toString();
-  // Feedback goes to the developer mailbox: the console never embeds a
-  // third-party comment widget (fnOS WebView blocks most iframes).
-  const FEEDBACK_EMAIL = "website@infowe.site";
+  // 首次从飞牛统一网关进入管理端时展示一次欢迎浮窗，标记保存在 localStorage，
+  // 关闭后换标签页或重启应用都不再重复弹出。
+  const WELCOME_KEY = "fnos-oss-welcome-v1";
+  // 意见反馈与欢迎浮窗统一展示开发者微信：管理端不内嵌第三方评论组件
+  // （fnOS WebView 会拦截多数 iframe）。
+  const WECHAT_ID = "HaoGG0824";
 
   async function api(path, opts = {}) {
     const init = { ...opts, headers: { ...(opts.headers || {}) } };
@@ -184,12 +187,12 @@
   const icon = (name, cls = "") =>
     `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 
-  // 移动端抽屉品牌图标，与 favicon.svg、飞牛桌面应用图标保持同一套图形
+  // 侧栏品牌图标，与 favicon.svg、飞牛桌面应用图标保持同一套图形
   const BRAND_LOGO = `<svg class="side-brand-logo" viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="16" fill="#1b2432"/>
+      <rect width="64" height="64" rx="16" fill="#0066ff"/>
       <circle cx="31" cy="31" r="14" fill="none" stroke="#ffffff" stroke-width="6"/>
-      <rect x="32.25" y="32.25" width="16.5" height="16.5" rx="5.5" fill="#1b2432"/>
-      <rect x="34" y="34" width="13" height="13" rx="4" fill="#3468f5"/>
+      <rect x="32.25" y="32.25" width="16.5" height="16.5" rx="5.5" fill="#0066ff"/>
+      <rect x="34" y="34" width="13" height="13" rx="4" fill="#ffffff"/>
     </svg>`;
 
   // ------------------------------------------------------------- theme
@@ -362,8 +365,11 @@
         </nav>
         <div class="side-foot">
           <div class="side-status">
-            <div class="row"><span>服务状态</span><span style="display:flex;align-items:center;gap:6px"><i class="dot"></i><b>运行中</b></span></div>
-            <div class="row"><span>S3 端口</span><b id="side-port">${esc(state.overview ? state.overview.port : "—")}</b></div>
+            <div class="row"><span><i class="dot"></i>服务运行中</span><span>S3 端口 <b id="side-port">${esc(state.overview ? state.overview.port : "—")}</b></span></div>
+          </div>
+          <div class="side-user">
+            <div class="avatar">${esc(initial)}</div>
+            <div class="user-meta"><b>${esc(name)}</b><span>${s.devMode ? "开发模式" : "飞牛管理员"}</span></div>
           </div>
         </div>
       </aside>
@@ -374,12 +380,9 @@
             <div class="crumb" id="crumb"></div>
           </div>
           <div class="top-actions">
-            <button class="icon-btn" data-act="theme" title="切换外观">${icon("moon")}</button>
+            <button class="icon-btn" data-act="theme" title="切换外观" aria-label="切换外观">${icon("moon")}</button>
+            <button class="icon-btn" data-act="refresh" title="刷新当前页" aria-label="刷新当前页">${icon("refresh")}</button>
             <a class="icon-btn" href="#/docs" title="开发文档" aria-label="开发文档">${icon("book")}</a>
-            <div class="user-chip">
-              <div class="avatar">${esc(initial)}</div>
-              <div class="user-meta"><b>${esc(name)}</b><span>${s.devMode ? "开发模式" : "飞牛管理员"}</span></div>
-            </div>
           </div>
         </header>
         <div class="content"><div id="page" class="page"></div></div>
@@ -427,7 +430,7 @@
   function setCrumb(extra) {
     const labels = {
       overview: "概览", buckets: "存储桶", keys: "访问密钥",
-      connect: "连接配置", network: "网络安全", proxy: "反向代理", settings: "通用设置", guide: "使用说明", docs: "开发文档", cases: "对接案例",
+      connect: "连接配置", network: "网络安全", proxy: "反向代理", settings: "通用设置", guide: "使用说明", docs: "开发文档", cases: "对接案例", feedback: "意见反馈",
     };
     const crumb = document.getElementById("crumb");
     if (!crumb) return;
@@ -469,12 +472,13 @@
   }
 
   // ------------------------------------------------------------- overview
-  async function renderOverview() {
+  async function renderOverview(epoch = nextRenderEpoch()) {
     page("");
     const [ov, act] = await Promise.all([
       api("/api/overview"),
       api("/api/activity?limit=10"),
     ]);
+    if (isStaleRender(epoch)) return;
     state.overview = ov;
     state.activity = act.items || [];
     const st = ov.stats || {};
@@ -631,9 +635,10 @@
   }
 
   // ------------------------------------------------------------- buckets
-  async function renderBuckets() {
+  async function renderBuckets(epoch = nextRenderEpoch()) {
     page("");
     const data = await api("/api/buckets");
+    if (isStaleRender(epoch)) return;
     state.buckets = data.items || [];
     const rows = state.buckets.map((b) => `
       <tr class="clickable" data-act="open-bucket" data-bucket="${esc(enc(b.name))}">
@@ -667,7 +672,7 @@
     setCrumb();
   }
 
-  async function renderBucketDetail(rawName, params) {
+  async function renderBucketDetail(rawName, params, epoch = nextRenderEpoch()) {
     const name = decodeURIComponent(rawName);
     const prefix = params.get("prefix") || "";
     state.route = "buckets";
@@ -675,7 +680,9 @@
     setCrumb(name);
     page("");
     const data = await api(`/api/buckets/${enc(name)}/objects?prefix=${enc(prefix)}&delimiter=/`);
+    if (isStaleRender(epoch)) return;
     const bucketList = await api("/api/buckets");
+    if (isStaleRender(epoch)) return;
     state.buckets = bucketList.items || [];
     const meta = state.buckets.find((b) => b.name === name) || { name, policy: "private", objects: 0, size: 0 };
     const qs = state.prefixFilter.toLowerCase();
@@ -754,6 +761,7 @@
         state.prefixFilter = e.target.value;
         clearTimeout(filter._t);
         filter._t = setTimeout(() => {
+          if (isStaleRender(epoch)) return;
           renderBucketDetail(rawName, params).catch((err) => toast(err.message, "err"));
         }, 220);
       });
@@ -763,9 +771,10 @@
   }
 
   // ------------------------------------------------------------- keys
-  async function renderKeys() {
+  async function renderKeys(epoch = nextRenderEpoch()) {
     page("");
     const [data, bucketData] = await Promise.all([api("/api/keys"), api("/api/buckets")]);
+    if (isStaleRender(epoch)) return;
     state.keys = data.items || [];
     state.buckets = bucketData.items || [];
     const scopeBadges = (k) => {
@@ -835,9 +844,10 @@
   }
 
   // ------------------------------------------------------------- connect
-  async function renderConnect() {
+  async function renderConnect(epoch = nextRenderEpoch()) {
     page("");
     const [ov, keys] = await Promise.all([api("/api/overview"), api("/api/keys")]);
+    if (isStaleRender(epoch)) return;
     state.overview = ov;
     state.keys = keys.items || [];
     const endpoint = ov.publicEndpoint || ov.endpoint;
@@ -951,9 +961,10 @@ TLS             局域网 http，公网请使用 https 反代`,
   }
 
   // ------------------------------------------------------------- network
-  async function renderNetwork() {
+  async function renderNetwork(epoch = nextRenderEpoch()) {
     page("");
     const [ov, settingsData] = await Promise.all([api("/api/overview"), api("/api/settings")]);
+    if (isStaleRender(epoch)) return;
     state.overview = ov;
     const endpoint = settingsData.settings.publicEndpoint || ov.endpoint;
     const secureEndpoint = /^https:/i.test(endpoint);
@@ -971,12 +982,12 @@ TLS             局域网 http，公网请使用 https 反代`,
           <div class="card-head"><h2>访问路径</h2><span class="badge">双通道</span></div>
           <div class="card-body">
             <div class="grid2-even">
-              <div class="callout ok" style="border-radius:10px">
+              <div class="callout ok">
                 <b style="display:block;margin-bottom:8px">S3 客户端 → ${secureEndpoint ? "HTTPS" : `TCP ${esc(ov.port)}`}</b>
                 <div class="mono tiny" style="line-height:1.9">客户端 / SDK / rclone<br>↓<br>${esc(endpoint)}<br>↓<br>${secureEndpoint ? `反向代理 → 本机 ${esc(ov.port)} 端口` : `本机 ${esc(ov.port)} 端口`}</div>
                 <div class="tiny dim" style="margin-top:8px">仅提供 S3 API，不提供管理页面。</div>
               </div>
-              <div class="callout" style="border-radius:10px">
+              <div class="callout">
                 <b style="display:block;margin-bottom:8px">管理员 → 飞牛统一网关</b>
                 <div class="mono tiny" style="line-height:1.9">飞牛桌面 / 浏览器<br>↓<br>${esc(ov.gatewayPrefix)}<br>↓<br>Unix Socket（target/app.sock）</div>
                 <div class="tiny dim" style="margin-top:8px">由飞牛校验登录态，仅管理员可进入。</div>
@@ -1039,47 +1050,94 @@ TLS             局域网 http，公网请使用 https 反代`,
     setCrumb();
   }
 
-  async function renderFeedback() {
+  async function renderFeedback(epoch = nextRenderEpoch()) {
     page("");
     const [ov, settingsData] = await Promise.all([api("/api/overview"), api("/api/settings")]);
+    if (isStaleRender(epoch)) return;
     state.overview = ov;
     state.settings = settingsData.settings;
+    const session = state.session || {};
+    const version = session.version || ov.version || "?";
+    const mode = session.devMode ? "开发模式（本机）" : "飞牛 fnOS";
     const info = [
-      `版本：${state.session ? state.session.version : ov.version || "?"}`,
+      `应用版本：v${version}`,
+      `运行模式：${mode}`,
       `S3 端口：${ov.port || "?"}`,
       `Region：${ov.region || "?"}`,
       `Endpoint：${settingsData.settings.publicEndpoint || ov.endpoint || "?"}`,
+      `网关前缀：${ov.gatewayPrefix || "?"}`,
       `数据目录：${ov.dataDir || "?"}`,
       `浏览器：${navigator.userAgent}`,
     ].join("\n");
     state.feedbackInfo = info;
     page(`
       <div class="page-head">
-        <div><h1>意见反馈</h1><p>功能建议、问题与使用体验，欢迎发邮件给开发者。</p></div>
-      </div>
-      <div class="stack">
-        <div class="card">
-          <div class="card-head"><h2>邮件反馈</h2><button class="btn btn-sm" data-act="copy-feedback-email">${icon("copy")}复制邮箱</button></div>
-          <div class="card-body">
-            <p class="feedback-mail"><code class="mono">${FEEDBACK_EMAIL}</code></p>
-            <p class="muted">请用任意邮箱客户端发送邮件到上面的地址。请在邮件中写清操作步骤、预期结果和实际报错。</p>
-            <div class="callout warn" style="margin-top:12px"><b>请勿发送敏感信息。</b>邮件中不要粘贴 Access Key、Secret Key、访问令牌或公网地址。需要排查问题时，可复制下方环境信息，按需脱敏后再附上。</div>
-          </div>
+        <div><h1>意见反馈</h1><p>发现 bug 或有新功能想法都欢迎加微信告诉我，会在第一时间查看并处理。</p></div>
+        <div class="head-actions">
+          <a class="btn btn-ghost" href="#/guide">${icon("book")}使用说明</a>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>运行日志</h2><button class="btn btn-sm" data-act="download-logs">${icon("download")}下载日志</button></div>
+      </div>
+      <div class="feedback-stack">
+        <section class="card feedback-card">
+          <div class="card-head">
+            <div><div class="card-title">微信反馈与粉丝群</div><div class="card-sub">最直接的方式，bug 与新功能建议都可以在这里说</div></div>
+            <span class="badge primary">豪子</span>
+          </div>
           <div class="card-body">
-            <p class="muted">日志记录了服务启动、出错和关键操作，邮件反馈时附上日志能更快定位问题。</p>
+            <p class="feedback-lead">添加开发者微信后可直接反馈问题，也可以让豪子拉你进交流群。写清操作步骤、预期结果和实际报错，能省去不少来回确认。</p>
+            <div class="feedback-wx-box">
+              <div class="feedback-wx-meta">
+                <span class="feedback-wx-label">微信号（VX）</span>
+                <code class="mono feedback-wx-id">${WECHAT_ID}</code>
+              </div>
+              <button class="btn btn-primary" type="button" data-act="copy-feedback-wechat">${icon("copy")}复制微信号</button>
+            </div>
+            <div class="callout feedback-promise">
+              <div class="feedback-promise-title">${icon("shield")}<b>反馈处理预期</b></div>
+              <ul class="feedback-promise-list">
+                <li><b>故障反馈</b><span>打不开页面、上传失败、客户端连接不通，直接把现象发过来，优先排查。</span></li>
+                <li><b>功能建议</b><span>新的接入方式、管理端体验或文档补充，也欢迎提出。</span></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+        <section class="card feedback-card">
+          <div class="card-head">
+            <div><div class="card-title">运行日志</div><div class="card-sub">记录启动、错误和关键操作，发给开发者能更快定位</div></div>
+            <button class="btn btn-sm" type="button" data-act="download-logs">${icon("download")}下载日志</button>
+          </div>
+          <div class="card-body">
+            <p class="feedback-lead">点击右侧「下载日志」即可保存最近的服务运行日志，通过微信发给开发者，无需 SSH 登录 NAS。</p>
             <div class="help feedback-hint">日志可能包含 IP、访问路径等运行信息。发送前请先打开文件确认，按需删除不希望外传的内容。</div>
           </div>
-        </div>
-        <div class="card">
-          <div class="card-head"><h2>环境信息</h2><button class="btn btn-sm" data-act="copy-feedback-info">${icon("copy")}复制</button></div>
+        </section>
+        <section class="card feedback-card">
+          <div class="card-head">
+            <div><div class="card-title">怎样反馈更容易被定位</div><div class="card-sub">写清这几点，能省去来回确认的时间</div></div>
+            <span class="badge">建议</span>
+          </div>
+          <div class="card-body">
+            <ul class="docs-list feedback-list">
+              <li><b>做了什么：</b>在哪个页面、点了什么、大致的操作步骤。</li>
+              <li><b>预期与实际：</b>本来希望出现什么，实际出现了什么，有无报错文字或截图。</li>
+              <li><b>运行环境：</b>飞牛 fnOS 版本、是否启用内置反向代理或用的 Lucky / Nginx、使用的 S3 客户端及版本。</li>
+              <li><b>新功能建议：</b>想解决什么问题、希望怎么用，描述场景比描述实现更有帮助。</li>
+            </ul>
+            <div class="callout warn feedback-warn">
+              <div class="feedback-warn-title">${icon("shield")}<b>请勿发送敏感信息</b></div>
+              <p>反馈时不要粘贴 Access Key、Secret Key、登录密码或访问令牌。需要排查问题时，可复制下方环境信息，按需脱敏后再发送。</p>
+            </div>
+          </div>
+        </section>
+        <section class="card feedback-card">
+          <div class="card-head">
+            <div><div class="card-title">环境信息</div><div class="card-sub">反馈问题时可一键复制，便于快速定位版本与端口配置</div></div>
+            <button class="btn btn-sm" type="button" data-act="copy-feedback-info">${icon("copy")}复制</button>
+          </div>
           <div class="card-body">
             <div class="code-block feedback-info"><pre>${esc(info)}</pre></div>
-            <div class="help feedback-hint">这些信息有助于定位版本、端口和网络配置问题；复制后可直接粘贴到邮件正文，发送前请确认不包含不希望外传的地址。</div>
           </div>
-        </div>
+        </section>
       </div>`);
     setCrumb();
   }
@@ -1128,13 +1186,14 @@ TLS             局域网 http，公网请使用 https 反代`,
     out.textContent = proxyAddress(state.proxy && state.proxy.certDomain, port) || "请先选择证书";
   }
 
-  async function renderProxy() {
+  async function renderProxy(epoch = nextRenderEpoch()) {
     page("");
     const [data, certData, logData] = await Promise.all([
       api("/api/settings"),
       api("/api/certificates").catch((err) => ({ certs: [], error: err.message })),
       api("/api/proxy-events?limit=50").catch(() => ({ items: [] })),
     ]);
+    if (isStaleRender(epoch)) return;
     const settings = data.settings || {};
     const certs = (certData && certData.certs) || [];
     const logs = (logData && logData.items) || [];
@@ -1301,12 +1360,13 @@ TLS             局域网 http，公网请使用 https 反代`,
   }
 
   // ------------------------------------------------------------- settings
-  async function renderSettings() {
+  async function renderSettings(epoch = nextRenderEpoch()) {
     page("");
     const [data, restoreData] = await Promise.all([
       api("/api/settings"),
       api("/api/restore").catch(() => null),
     ]);
+    if (isStaleRender(epoch)) return;
     state.settings = data.settings;
     state.restore = restoreData;
     const network = data.network || {};
@@ -1431,6 +1491,19 @@ TLS             局域网 http，公网请使用 https 反代`,
   // it starts following the page again.
   let tocSpy = null;
 
+  // 桌面端内容面板 .main 是独立的纵向滚动容器，窄屏则回退到页面滚动。
+  function pageScroller() {
+    const mainEl = document.querySelector(".main");
+    if (!mainEl) return window;
+    const oy = getComputedStyle(mainEl).overflowY;
+    return oy === "auto" || oy === "scroll" ? mainEl : window;
+  }
+  function atPageBottom() {
+    const scroller = pageScroller();
+    if (scroller === window) return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 8;
+    return scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8;
+  }
+
   function initTocSpy(key) {
     if (tocSpy) { tocSpy.cleanup(); tocSpy = null; }
     const buttons = Array.from(document.querySelectorAll(`.guide-toc-list button[data-${key}]`));
@@ -1455,7 +1528,7 @@ TLS             局域网 http，公网请使用 https 反代`,
     const sync = () => {
       if (pending) {
         const target = sections.find((s) => s.id === pending);
-        const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 8;
+        const atBottom = atPageBottom();
         // Still travelling to the clicked section: keep its highlight. When
         // the page is already at the bottom the target can never reach the
         // top, so release the lock instead of freezing the outline.
@@ -1466,7 +1539,7 @@ TLS             局域网 http，公网请使用 https 反代`,
       for (const s of sections) {
         if (s.el.getBoundingClientRect().top <= 150) id = s.id;
       }
-      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 8) {
+      if (atPageBottom()) {
         id = sections[sections.length - 1].id;
       }
       mark(id);
@@ -1477,6 +1550,8 @@ TLS             局域网 http，公网请使用 https 反代`,
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
+    const mainEl = document.querySelector(".main");
+    if (mainEl) mainEl.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
     sync();
     tocSpy = {
@@ -1487,6 +1562,7 @@ TLS             局域网 http，公网请使用 https 反代`,
       },
       cleanup() {
         window.removeEventListener("scroll", onScroll);
+        if (mainEl) mainEl.removeEventListener("scroll", onScroll);
         window.removeEventListener("resize", onScroll);
         if (raf) cancelAnimationFrame(raf);
       },
@@ -1503,12 +1579,19 @@ TLS             局域网 http，公网请使用 https 反代`,
   // 锚点跳转只滚动当前文档，不使用 scrollIntoView：后者会连带滚动所有祖先
   // 滚动容器。管理端嵌在飞牛桌面窗口里，窗口外层是 overflow:hidden 但脚本仍
   // 可滚动，一旦被带动几像素，整个窗口就会上移、底部露出缝隙。这里按元素的
-  // scroll-margin-top 计算目标位置，只调用 window.scrollTo。
+  // scroll-margin-top 计算目标位置，只调用当前滚动容器的 scrollTo。
   function scrollToAnchor(el) {
     if (!el) return;
     const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-    const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - margin);
-    window.scrollTo({ top, behavior: "smooth" });
+    const scroller = pageScroller();
+    if (scroller === window) {
+      const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - margin);
+      window.scrollTo({ top, behavior: "smooth" });
+      return;
+    }
+    const base = scroller.getBoundingClientRect().top;
+    const top = Math.max(0, scroller.scrollTop + el.getBoundingClientRect().top - base - margin);
+    scroller.scrollTo({ top, behavior: "smooth" });
   }
 
   // 开发文档支持 #/docs?section=xxx 直接定位到指定章节（旧链接仍然可用）。
@@ -1519,9 +1602,10 @@ TLS             局域网 http，公网请使用 https 反代`,
     scrollToAnchor(target);
   }
 
-  async function renderGuide() {
+  async function renderGuide(epoch = nextRenderEpoch()) {
     page("");
     const ov = state.overview || await api("/api/overview");
+    if (isStaleRender(epoch)) return;
     state.overview = ov;
     const port = Number(ov.port) || 9100;
     const region = ov.region || "us-east-1";
@@ -1911,6 +1995,16 @@ sudo systemctl status frpc`)}
   }
 
   // ------------------------------------------------------------- page helpers
+  // 路由切换或主动重绘都会递增版本号；异步返回的旧结果据此丢弃，
+  // 避免较慢的旧请求（例如意见反馈）覆盖已经切换到的页面。
+  let renderEpoch = 0;
+  function nextRenderEpoch() {
+    return ++renderEpoch;
+  }
+  function isStaleRender(epoch) {
+    return epoch !== renderEpoch;
+  }
+
   function page(html) {
     const el = pageEl();
     if (!el) return;
@@ -1955,6 +2049,87 @@ sudo systemctl status frpc`)}
   }
   function closeModal() {
     modalRoot.querySelectorAll(".modal-mask").forEach((el) => el.remove());
+  }
+
+  // ------------------------------------------------------------- welcome
+  function welcomeSeen() {
+    try { return localStorage.getItem(WELCOME_KEY) === "1"; } catch { return false; }
+  }
+  function markWelcomeSeen() {
+    try { localStorage.setItem(WELCOME_KEY, "1"); } catch { /* 隐私模式禁用存储时忽略 */ }
+  }
+
+  // 首次使用时的欢迎浮窗：复用现有弹窗与设计令牌，参考抽奖项目总后台的排版。
+  function welcomeModal() {
+    const version = (state.session && state.session.version) || (state.overview && state.overview.version) || "";
+    const mask = modal(`
+      <div class="modal-head">
+        <div><h3>初次见面 · 一点说明</h3><p>欢迎使用轻量对象存储，这里是几个上手要点。</p></div>
+        <button class="icon-btn" type="button" data-modal-cancel title="关闭" aria-label="关闭欢迎说明">${icon("close")}</button>
+      </div>
+      <div class="modal-body">
+        <div class="welcome">
+          <div class="welcome-hero">
+            <span class="welcome-mark">${BRAND_LOGO}</span>
+            <div class="welcome-hero-text">
+              <h3>欢迎使用「轻量对象存储」</h3>
+              <p>存储桶、访问密钥、客户端连接与反向代理，都在这一个管理端里。</p>
+            </div>
+            ${version ? `<span class="badge primary">v${esc(version)}</span>` : ""}
+          </div>
+          <div class="welcome-list">
+            <div class="welcome-item">
+              <span class="welcome-ico">${icon("key")}</span>
+              <div>
+                <b>先创建访问密钥</b>
+                <p>客户端连接 S3 需要 Access Key 与 Secret Key。在左侧「访问密钥」里创建，可以限定只读或指定存储桶。</p>
+              </div>
+            </div>
+            <div class="welcome-item">
+              <span class="welcome-ico">${icon("plug")}</span>
+              <div>
+                <b>按客户端示例接入</b>
+                <p>「客户端连接」里提供 AWS CLI、S3 SDK、Typecho 插件与图床等配置，复制 Endpoint、Region 和密钥即可使用。</p>
+              </div>
+            </div>
+            <div class="welcome-item">
+              <span class="welcome-ico">${icon("shield")}</span>
+              <div>
+                <b>公网访问请走 HTTPS 反向代理</b>
+                <p>S3 的 TCP 端口仅建议在局域网使用。需要公网访问时，在「反向代理」启用内置 HTTPS 入口，或使用 Lucky / Nginx 转发，不要直接在路由器上映射端口。</p>
+              </div>
+            </div>
+          </div>
+          <div class="welcome-copy">
+            <span>微信号</span>
+            <code class="mono">${WECHAT_ID}</code>
+            <button class="btn btn-soft btn-sm" type="button" data-act="copy-feedback-wechat">${icon("copy")}复制微信号</button>
+          </div>
+          <div class="welcome-foot">
+            <a class="btn btn-soft" href="#/guide" data-welcome-link>${icon("book")}使用说明</a>
+            <a class="btn btn-primary" href="#/feedback" data-welcome-link>${icon("feedback")}意见反馈</a>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-modal-cancel>我知道了</button>
+      </div>`, { wide: true });
+    mask.addEventListener("click", (e) => {
+      if (e.target.closest("[data-welcome-link]")) closeModal();
+    });
+  }
+
+  // 仅在已确认通过飞牛统一网关且为管理员后调用；先写入已读标记，
+  // 这样超时期间关闭页面也不会导致下次再次弹出。
+  function maybeWelcome() {
+    if (welcomeSeen()) return;
+    if (!state.session || !state.session.gateway || !state.session.isAdmin) return;
+    markWelcomeSeen();
+    setTimeout(() => {
+      if (!state.session || !state.session.gateway || !state.session.isAdmin) return;
+      if (document.querySelector(".modal-mask")) return;
+      welcomeModal();
+    }, 260);
   }
 
   // ------------------------------------------------------------- preview
@@ -2315,14 +2490,17 @@ sudo systemctl status frpc`)}
     };
   }
 
-  async function renderDocs() {
+  async function renderDocs(epoch = nextRenderEpoch()) {
     page(`<div class="page-head"><div><h1>开发文档</h1><p>正在加载客户端对接文档…</p></div></div>`);
     const [ov, settingsData] = await Promise.all([api("/api/overview"), api("/api/settings")]);
+    if (isStaleRender(epoch)) return;
     state.overview = ov;
     const res = await fetch("assets/developer-guide.md", { cache: "no-cache" });
     if (!res.ok) throw new Error("开发文档加载失败，请刷新页面重试");
+    const text = await res.text();
+    if (isStaleRender(epoch)) return;
     const params = guideParams(ov, settingsData);
-    const { introMd, sections } = guideSections(fillGuide(await res.text(), params));
+    const { introMd, sections } = guideSections(fillGuide(text, params));
     const toc = sections.map((s) => ({ id: s.id, title: s.title }));
     page(`
       <div class="page-head">
@@ -2775,6 +2953,7 @@ sudo systemctl status frpc`)}
 
   // ------------------------------------------------------------- routing
   async function route() {
+    const epoch = nextRenderEpoch();
     const raw = location.hash.replace(/^#/, "") || "/overview";
     const [pathPart, query] = raw.split("?");
     const seg = pathPart.split("/").filter(Boolean);
@@ -2783,26 +2962,33 @@ sudo systemctl status frpc`)}
     state.route = r;
     updateNav();
     // 切换页面时回到顶部，否则从长页面跳到短页面会停在半空。
-    if (prevRoute !== r) window.scrollTo(0, 0);
+    if (prevRoute !== r) {
+      window.scrollTo(0, 0);
+      const scroller = pageScroller();
+      if (scroller !== window) scroller.scrollTop = 0;
+    }
     const params = q(query || "");
     try {
-      if (r === "overview") await renderOverview();
-      else if (r === "buckets" && seg[1]) await renderBucketDetail(seg[1], params);
-      else if (r === "buckets") await renderBuckets();
-      else if (r === "keys") await renderKeys();
-      else if (r === "connect") await renderConnect();
-      else if (r === "network") await renderNetwork();
-      else if (r === "proxy") await renderProxy();
-      else if (r === "settings") await renderSettings();
-      else if (r === "guide") await renderGuide();
-      else if (r === "docs") await renderDocs();
+      if (r === "overview") await renderOverview(epoch);
+      else if (r === "buckets" && seg[1]) await renderBucketDetail(seg[1], params, epoch);
+      else if (r === "buckets") await renderBuckets(epoch);
+      else if (r === "keys") await renderKeys(epoch);
+      else if (r === "connect") await renderConnect(epoch);
+      else if (r === "network") await renderNetwork(epoch);
+      else if (r === "proxy") await renderProxy(epoch);
+      else if (r === "settings") await renderSettings(epoch);
+      else if (r === "guide") await renderGuide(epoch);
+      else if (r === "docs") await renderDocs(epoch);
       else if (r === "cases") renderCases();
-      else if (r === "feedback") await renderFeedback();
+      else if (r === "feedback") await renderFeedback(epoch);
       else { location.hash = "#/overview"; return; }
+      // 渲染期间路由已切换：不要回写面包屑、标题或滚动定位。
+      if (isStaleRender(epoch)) return;
       setCrumb(seg[1] && r === "buckets" ? decodeURIComponent(seg[1]) : undefined);
       updateSidePort();
       if (r === "docs" && params.get("section")) scrollToDocSection(params.get("section"));
     } catch (err) {
+      if (isStaleRender(epoch)) return;
       if (err.status === 403) {
         renderGate("需要飞牛管理员权限", err.message, "admin_required");
         return;
@@ -2927,7 +3113,7 @@ sudo systemctl status frpc`)}
         case "restore-restart": await restartApplication(); break;
         case "restore-cancel": await cancelRestore(); break;
         case "copy-feedback-info": await copyText(state.feedbackInfo || ""); break;
-        case "copy-feedback-email": await copyText(FEEDBACK_EMAIL); break;
+        case "copy-feedback-wechat": await copyText(WECHAT_ID); break;
         case "download-logs": await downloadRunLogs(); break;
         case "pick-folder": await pickBucketFolder(); break;
         case "new-key": await newKeyModal(); break;
@@ -3161,6 +3347,7 @@ sudo systemctl status frpc`)}
       renderShell();
       if (!location.hash) location.hash = "#/overview";
       await route();
+      maybeWelcome();
     } catch (err) {
       renderGate("无法连接管理端", err.message || "请确认应用正在运行。", "connection_failed");
     }
