@@ -368,6 +368,10 @@
             <div class="avatar">${esc(initial)}</div>
             <div class="user-meta"><b>${esc(name)}</b><span>${s.devMode ? "开发模式" : "飞牛管理员"}</span></div>
           </div>
+          <div class="side-tools">
+            <button class="side-tool" data-act="theme" title="切换外观" aria-label="切换外观">${icon("moon")}<span>外观</span></button>
+            <button class="side-tool" data-act="refresh" title="刷新当前页" aria-label="刷新当前页">${icon("refresh")}<span>刷新</span></button>
+          </div>
           <div class="side-status">
             <div class="row"><span><i class="dot"></i>服务运行中</span><span>S3 端口 <b id="side-port">${esc(state.overview ? state.overview.port : "—")}</b></span></div>
           </div>
@@ -377,12 +381,6 @@
         <header class="topbar">
           <div class="topbar-left">
             <button class="icon-btn nav-toggle" data-act="nav-open" title="打开导航" aria-label="打开导航" aria-controls="sidebar" aria-expanded="false">${icon("menu")}</button>
-            <div class="crumb" id="crumb"></div>
-          </div>
-          <div class="top-actions">
-            <button class="icon-btn" data-act="theme" title="切换外观" aria-label="切换外观">${icon("moon")}</button>
-            <button class="icon-btn" data-act="refresh" title="刷新当前页" aria-label="刷新当前页">${icon("refresh")}</button>
-            <a class="icon-btn" href="#/docs" title="开发文档" aria-label="开发文档">${icon("book")}</a>
           </div>
         </header>
         <div class="content"><div id="page" class="page"></div></div>
@@ -391,7 +389,7 @@
     boot.hidden = true;
     applyThemeIcon();
     updateNav();
-    setCrumb();
+    setPageTitle();
     updateSidePort();
     watchViewport();
   }
@@ -427,16 +425,11 @@
     if (mq) mq.addEventListener("change", (e) => { if (e.matches) closeNav(); });
   }
 
-  function setCrumb(extra) {
+  function setPageTitle() {
     const labels = {
       overview: "概览", buckets: "存储桶", keys: "访问密钥",
       connect: "连接配置", network: "网络安全", proxy: "反向代理", settings: "通用设置", guide: "使用说明", docs: "开发文档", cases: "对接案例", feedback: "意见反馈",
     };
-    const crumb = document.getElementById("crumb");
-    if (!crumb) return;
-    crumb.innerHTML = extra
-      ? `<span>${esc(labels[state.route] || "")}</span><span class="sep">/</span><b>${esc(extra)}</b>`
-      : `<b>${esc(labels[state.route] || "轻量对象存储")}</b>`;
     document.title = labels[state.route] ? `${labels[state.route]} · 轻量对象存储` : "轻量对象存储";
   }
 
@@ -450,7 +443,7 @@
     const state = pref === "auto" ? `跟随飞牛桌面（当前${label}）`
       : pref === "light" ? "浅色（已固定）" : "深色（已固定）";
     const action = next === "auto" ? "恢复跟随飞牛桌面" : `切换为${next === "light" ? "浅色" : "深色"}`;
-    btn.innerHTML = icon(dark ? "sun" : "moon");
+    btn.innerHTML = `${icon(dark ? "sun" : "moon")}<span>外观</span>`;
     btn.title = `${state} · 点击${action}`;
     btn.setAttribute("aria-label", btn.title);
   }
@@ -560,7 +553,7 @@
           </div>
         </div>
       </div>`);
-    setCrumb();
+    setPageTitle();
   }
 
   function banner() {
@@ -669,7 +662,7 @@
         <div class="b-icon">${icon("info")}</div>
         <div class="b-body"><b>路径风格寻址</b><p>本服务使用 path-style：<code class="mono">http://NAS:端口/存储桶/对象</code>。请在客户端开启 “force path style / 路径风格” 选项。</p></div>
       </div>`);
-    setCrumb();
+    setPageTitle();
   }
 
   async function renderBucketDetail(rawName, params, epoch = nextRenderEpoch()) {
@@ -677,7 +670,7 @@
     const prefix = params.get("prefix") || "";
     state.route = "buckets";
     updateNav();
-    setCrumb(name);
+    setPageTitle();
     page("");
     const data = await api(`/api/buckets/${enc(name)}/objects?prefix=${enc(prefix)}&delimiter=/`);
     if (isStaleRender(epoch)) return;
@@ -840,7 +833,7 @@
       </div>
       <div class="keys-mobile">${cards}</div>` : `<div class="card">${empty("还没有访问密钥", "创建一对 Access Key 与 Secret Key，然后配置到 S3 客户端。", "新建密钥", "new-key")}</div>`}
       <div class="callout" style="margin-top:16px">S3 Signature Version 必须为 <b>v4</b>。Region 可填写 <code class="mono">us-east-1</code>（或保持服务端默认值），并使用路径风格寻址。</div>`);
-    setCrumb();
+    setPageTitle();
   }
 
   // ------------------------------------------------------------- connect
@@ -949,7 +942,7 @@ TLS             局域网 http，公网请使用 https 反代`,
           </div>
         </div>
       </div>`);
-    setCrumb();
+    setPageTitle();
   }
 
   function snippetText(s) { return String(s || ""); }
@@ -1047,7 +1040,7 @@ TLS             局域网 http，公网请使用 https 反代`,
           </div>
         </div>
       </div>`);
-    setCrumb();
+    setPageTitle();
   }
 
   async function renderFeedback(epoch = nextRenderEpoch()) {
@@ -1139,7 +1132,7 @@ TLS             局域网 http，公网请使用 https 反代`,
           </div>
         </section>
       </div>`);
-    setCrumb();
+    setPageTitle();
   }
 
   function restoreStatus(info, dataDir) {
@@ -1325,7 +1318,7 @@ TLS             局域网 http，公网请使用 https 反代`,
         panel.hidden = on ? external : !external;
       });
     });
-    setCrumb();
+    setPageTitle();
   }
 
   async function saveProxySettings() {
@@ -1470,7 +1463,7 @@ TLS             局域网 http，公网请使用 https 反代`,
         if (e.dataTransfer && e.dataTransfer.files.length) setRestoreFile(e.dataTransfer.files[0]);
       });
     }
-    setCrumb();
+    setPageTitle();
   }
 
   // ------------------------------------------------------------- guide
@@ -1990,7 +1983,7 @@ sudo systemctl status frpc`)}
           </section>`).join("")}
         </div>
       </div>`);
-    setCrumb();
+    setPageTitle();
     initTocSpy("guide");
   }
 
@@ -2526,7 +2519,7 @@ sudo systemctl status frpc`)}
           </section>`).join("")}
         </div>
       </div>`);
-    setCrumb();
+    setPageTitle();
     initTocSpy("doc");
   }
 
@@ -2636,7 +2629,7 @@ sudo systemctl status frpc`)}
         </div>
         <div class="callout">需要 AWS CLI、rclone、Python boto3 等其他客户端的配置示例？前往 <a href="#/connect">连接配置</a> 页面查看。</div>
       </div>`);
-    setCrumb();
+    setPageTitle();
   }
 
   function confirmDialog({ title, text, confirmText = "确认删除", danger = true }) {
@@ -2982,9 +2975,9 @@ sudo systemctl status frpc`)}
       else if (r === "cases") renderCases();
       else if (r === "feedback") await renderFeedback(epoch);
       else { location.hash = "#/overview"; return; }
-      // 渲染期间路由已切换：不要回写面包屑、标题或滚动定位。
+      // 渲染期间路由已切换：不要回写标题或滚动定位。
       if (isStaleRender(epoch)) return;
-      setCrumb(seg[1] && r === "buckets" ? decodeURIComponent(seg[1]) : undefined);
+      setPageTitle();
       updateSidePort();
       if (r === "docs" && params.get("section")) scrollToDocSection(params.get("section"));
     } catch (err) {
@@ -3045,7 +3038,7 @@ sudo systemctl status frpc`)}
           scrollToAnchor(document.getElementById(`guide-${el.dataset.guide}`));
           break;
         }
-        case "refresh": await route(); break;
+        case "refresh": closeNav(); await route(); break;
         case "reload": location.reload(); break;
         case "theme": {
           const next = nextThemePreference();

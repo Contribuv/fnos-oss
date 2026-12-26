@@ -207,6 +207,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding-top: 8px; border-top: 1px solid var(--border-soft);
   display: grid; gap: 5px; font-size: 12px; color: var(--text-3);
 }
+.side-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.side-tool {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 30px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: var(--surface); color: var(--text-2); cursor: pointer;
+  font-size: 12px; font-weight: 500; white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+  transition: background-color .15s var(--ease), color .15s var(--ease);
+}
+.side-tool svg { width: 14px; height: 14px; flex: none; opacity: .8; }
+.side-tool:hover { background: var(--rail-hover); color: var(--rail-text-strong); }
+.side-tool:active { background: var(--primary-soft); color: var(--primary-ink); }
 .side-status .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .side-status .row > span:first-child { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; white-space: nowrap; }
 .side-status .row > span:last-child { white-space: nowrap; }
@@ -227,15 +239,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 body.nav-lock { overflow: hidden; }
 .topbar {
   position: sticky; top: 0; z-index: 20; flex: 0 0 auto;
-  height: var(--topbar-h); display: flex; align-items: center; justify-content: space-between;
+  height: var(--topbar-h); display: none; align-items: center; justify-content: space-between;
   padding: 0 20px; border-bottom: 1px solid var(--border-soft);
   background: var(--surface);
 }
-.crumb { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 14px; min-width: 0; }
-.crumb b { color: var(--text); font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.crumb .sep { opacity: .45; }
-.crumb span:not(.sep) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .avatar {
   width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center;
   background: var(--soft-bg); color: var(--text-2); font-size: 12px; font-weight: 600;
@@ -912,6 +919,10 @@ body.nav-lock { overflow: hidden; }
 .gate-card p { color: var(--text-2); font-size: 13px; margin: 0 0 20px; line-height: 1.7; }
 .gate-card .code { font-family: var(--mono); color: var(--danger); font-size: 12px; background: var(--danger-soft); padding: 7px 11px; border-radius: 6px; display: inline-block; margin-bottom: 20px; }
 
+/* 桌面端取消顶部栏，标题与工具交给内容区和侧栏；仅移动端保留抽屉菜单栏。 */
+@media (min-width: 901px) {
+  :root { --topbar-h: 12px; }
+}
 /* ---------------------------------------------------------------- responsive */
 @media (max-width: 1120px) {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -956,11 +967,8 @@ body.nav-lock { overflow: hidden; }
   .app.nav-open .nav-scrim { opacity: 1; pointer-events: auto; }
 
   .main { margin: 0; height: auto; min-height: 100vh; border-radius: 0; overflow: visible; }
-  .topbar { padding: 0 16px; gap: 8px; }
+  .topbar { display: flex; padding: 0 16px; gap: 8px; }
   .topbar-left { flex: 1 1 auto; min-width: 0; }
-  .top-actions { flex: none; }
-  .crumb { overflow: hidden; white-space: nowrap; }
-  .crumb > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .content { padding: 18px 16px 40px; }
   .page-head { flex-direction: column; align-items: flex-start; gap: 12px; }
   .head-actions { width: 100%; }
