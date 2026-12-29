@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -39,7 +40,7 @@ func TestBuiltinProxyTerminatesTLS(t *testing.T) {
 	port := freeTCPPort(t)
 	srv, ln, err := newBuiltinProxy(store.Settings{
 		ProxyEnabled: true, ProxyPort: port, ProxyCertDomain: "s3.example.com",
-	}, certs, next, discardLogger(), nil)
+	}, certs, next, discardLogger(), nil, false)
 	if err != nil {
 		t.Fatalf("new proxy: %v", err)
 	}
@@ -48,7 +49,7 @@ func TestBuiltinProxyTerminatesTLS(t *testing.T) {
 	}()
 	go func() { _ = srv.Serve(ln) }()
 
-	addr := ln.Addr().String()
+	addr := fmt.Sprintf("127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)
 	client := &http.Client{Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 	}}
@@ -74,9 +75,27 @@ func TestBuiltinProxyTerminatesTLS(t *testing.T) {
 
 func TestBuiltinProxyRequiresCertificate(t *testing.T) {
 	certs := testProxyCertStore(t)
-	_, _, err := newBuiltinProxy(store.Settings{ProxyEnabled: true, ProxyPort: freeTCPPort(t)}, certs, http.NotFoundHandler(), discardLogger(), nil)
+	_, _, err := newBuiltinProxy(store.Settings{ProxyEnabled: true, ProxyPort: freeTCPPort(t)}, certs, http.NotFoundHandler(), discardLogger(), nil, false)
 	if err == nil {
 		t.Fatal("expected error for missing certificate domain")
+	}
+}
+
+func TestBuiltinProxyIsIPv4OnlyByDefault(t *testing.T) {
+	certs := testProxyCertStore(t)
+	srv, ln, err := newBuiltinProxy(store.Settings{
+		ProxyEnabled: true, ProxyPort: freeTCPPort(t), ProxyCertDomain: "s3.example.com",
+	}, certs, http.NotFoundHandler(), discardLogger(), nil, false)
+	if err != nil {
+		t.Fatalf("new proxy: %v", err)
+	}
+	defer func() { _ = srv.Close() }()
+	addr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("listener address = %T, want *net.TCPAddr", ln.Addr())
+	}
+	if addr.IP.To4() == nil || !addr.IP.Equal(net.IPv4zero) {
+		t.Fatalf("default proxy listener = %s, want IPv4 wildcard 0.0.0.0", addr)
 	}
 }
 

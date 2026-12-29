@@ -48,12 +48,17 @@ running() {
 }
 
 write_config() {
-    local port="$1" tmp
+    local port="$1" ipv6="${2:-false}" tmp
+    case "${ipv6}" in
+        true|false) ;;
+        *) ipv6="false" ;;
+    esac
     tmp="${CFG}.tmp"
     mkdir -p "${TRIM_PKGETC}" "${DATA}" 2>/dev/null || return 1
     cat > "${tmp}" <<EOF
 {
   "listen_host": "0.0.0.0",
+  "listen_ipv6": ${ipv6},
   "port": ${port},
   "socket_path": "${SOCK}",
   "gateway_prefix": "/app/fnos-oss",
@@ -87,7 +92,12 @@ start_process() {
     if [ ! -f "${CFG}" ]; then
         local port="${wizard_port:-9100}"
         valid_port "${port}" || port=9100
-        if ! write_config "${port}"; then
+        local ipv6="${wizard_ipv6:-false}"
+        case "${ipv6}" in
+            true|false) ;;
+            *) ipv6="false" ;;
+        esac
+        if ! write_config "${port}" "${ipv6}"; then
             fail "无法写入配置文件 ${CFG}。"
             return 1
         fi

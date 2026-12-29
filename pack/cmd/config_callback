@@ -1,10 +1,12 @@
 #!/bin/bash
-# Persist the new port and restart the service so the change takes effect
-# immediately, without requiring the user to stop/start the app manually.
+# Persist the new port / IPv6 setting and restart the service so the change
+# takes effect immediately, without requiring the user to stop/start the app.
 set -u
 
 CMD_DIR=$(cd "$(dirname "$0")" && pwd)
 PORT="${wizard_port:-}"
+IPV6_MODE="${wizard_ipv6:-keep}"
+CFG="${TRIM_PKGETC}/oss.json"
 
 log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${TRIM_PKGVAR}/app.log" 2>/dev/null
@@ -17,11 +19,19 @@ valid_port() {
     [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]
 }
 
+case "${IPV6_MODE}" in
+    keep|true|false) ;;
+    *)
+        echo "IPv6 监听选项无效：${IPV6_MODE}。请选择保持当前设置、关闭或开启。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+        exit 1
+        ;;
+esac
+
 # Folder authorization changes arrive without wizard_port. The system may stop
 # the app while updating ACLs, and a running process keeps the authorisations it
 # read at startup, so restart instead of start: without the restart a newly
 # granted folder is rejected until the user restarts the app by hand.
-if [ -z "${PORT}" ]; then
+if [ -z "${PORT}" ] && [ "${IPV6_MODE}" = "keep" ]; then
     log "config changed without port, restarting to reload folder authorisations"
     if ! bash "${CMD_DIR}/main" restart >/dev/null 2>&1; then
         log "restart failed, trying start"
@@ -30,15 +40,43 @@ if [ -z "${PORT}" ]; then
     exit 0
 fi
 
+# The config wizard requires a port, but if another flow submits only the IPv6
+# option keep the saved port instead of rejecting or resetting it.
+if [ -z "${PORT}" ]; then
+    SAVED_PORT=""
+    if [ -f "${CFG}" ]; then
+        SAVED_PORT=$(sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "${CFG}" 2>/dev/null | head -n 1)
+    fi
+    if ! valid_port "${SAVED_PORT:-}"; then
+        echo "无法读取现有 S3 端口，请在应用设置中同时填写 S3 TCP 端口。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+        exit 1
+    fi
+    PORT="${SAVED_PORT}"
+fi
+
 if ! valid_port "${PORT}"; then
     echo "S3 端口无效：${PORT}。请填写 1024-65535 之间的端口。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
     exit 1
 fi
 
-TMP="${TRIM_PKGETC}/oss.json.tmp"
+# Resolve "keep" against the saved config. A missing field means the safe
+# default (IPv6 disabled), which also migrates configs created before 1.0.48.
+IPV6="false"
+case "${IPV6_MODE}" in
+    true) IPV6="true" ;;
+    false) IPV6="false" ;;
+    keep)
+        if [ -f "${CFG}" ] && grep -Eq '"listen_ipv6"[[:space:]]*:[[:space:]]*true' "${CFG}" 2>/dev/null; then
+            IPV6="true"
+        fi
+        ;;
+esac
+
+TMP="${CFG}.tmp"
 cat > "${TMP}" <<EOF
 {
   "listen_host": "0.0.0.0",
+  "listen_ipv6": ${IPV6},
   "port": ${PORT},
   "socket_path": "${TRIM_APPDEST}/app.sock",
   "gateway_prefix": "/app/fnos-oss",
@@ -47,13 +85,13 @@ cat > "${TMP}" <<EOF
   "log_level": "info"
 }
 EOF
-mv -f "${TMP}" "${TRIM_PKGETC}/oss.json"
-log "config updated: S3 port ${PORT}"
+mv -f "${TMP}" "${CFG}"
+log "config updated: S3 port ${PORT}, IPv6 ${IPV6}"
 
 bash "${CMD_DIR}/main" stop >/dev/null 2>&1 || true
 sleep 1
 if ! bash "${CMD_DIR}/main" start; then
-    echo "端口 ${PORT} 保存成功，但服务启动失败。请确认端口未被占用，或换一个端口后重试。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+    echo "端口 ${PORT} 与 IPv6 设置已保存，但服务启动失败。请确认端口未被占用，或换一个端口后重试。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
     exit 1
 fi
 exit 0

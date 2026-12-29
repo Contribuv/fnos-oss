@@ -120,10 +120,11 @@ func main() {
 	errs := make(chan error, 8)
 	servers := []*http.Server{}
 
-	tcpAddr := net.JoinHostPort(cfg.ListenHost, fmt.Sprintf("%d", cfg.Port))
-	ln, err := net.Listen("tcp", tcpAddr)
+	tcpNetwork := cfg.ListenNetwork()
+	tcpAddr := cfg.ListenAddr()
+	ln, err := net.Listen(tcpNetwork, tcpAddr)
 	if err != nil {
-		logger.Error("listen for S3 traffic", "addr", tcpAddr, "error", err)
+		logger.Error("listen for S3 traffic", "network", tcpNetwork, "addr", tcpAddr, "error", err)
 		os.Exit(1)
 	}
 	s3HTTP := &http.Server{
@@ -133,7 +134,7 @@ func main() {
 	}
 	servers = append(servers, s3HTTP)
 	go func() {
-		logger.Info("S3 endpoint listening", "addr", tcpAddr)
+		logger.Info("S3 endpoint listening", "network", tcpNetwork, "addr", ln.Addr().String(), "listenIPv6", cfg.ListenIPv6)
 		if err := s3HTTP.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs <- err
 		}
@@ -145,7 +146,7 @@ func main() {
 		logger.Warn("read settings for builtin reverse proxy", "error", err)
 		proxyLog.Add("warn", "读取反向代理设置失败，未启动 HTTPS 入口", err.Error())
 	} else if settings.ProxyEnabled {
-		proxySrv, proxyLn, err := newBuiltinProxy(settings, fnos.DefaultStore(), s3Server, logger, proxyLog.Add)
+		proxySrv, proxyLn, err := newBuiltinProxy(settings, fnos.DefaultStore(), s3Server, logger, proxyLog.Add, cfg.ListenIPv6)
 		if err != nil {
 			logger.Error("builtin reverse proxy disabled", "error", err)
 			proxyLog.Add("err", "内置反向代理启动失败", err.Error())

@@ -444,6 +444,7 @@ func (a *Admin) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"uptimeSeconds":  int64(time.Since(a.Started).Seconds()),
 		"region":         a.Cfg.Region,
 		"port":           a.Cfg.Port,
+		"listenIPv6":     a.Cfg.ListenIPv6,
 		"dataDir":        a.Cfg.DataDir,
 		"gatewayPrefix":  a.Cfg.GatewayPrefix,
 		"rootsFallback":  a.RootsFallback,
@@ -1170,7 +1171,7 @@ func (a *Admin) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"settings": settings,
 		"network": map[string]any{
-			"port": a.Cfg.Port, "region": a.Cfg.Region,
+			"port": a.Cfg.Port, "listenIPv6": a.Cfg.ListenIPv6, "region": a.Cfg.Region,
 			"gatewayPrefix": a.Cfg.GatewayPrefix, "endpoint": a.endpoint(r),
 			"lanAddresses": lanIPv4s(), "dataDir": a.Cfg.DataDir,
 		},

@@ -140,7 +140,7 @@ func (r *certReloader) Close() {
 // settings. It serves the S3 handler directly, so there is no extra HTTP hop;
 // the wrapper only normalises forwarding headers for link generation and adds
 // X-Debug-Host so users can verify which Host the server actually received.
-func newBuiltinProxy(settings store.Settings, certs *fnos.Store, next http.Handler, logger *slog.Logger, onEvent func(level, message, detail string)) (*http.Server, net.Listener, error) {
+func newBuiltinProxy(settings store.Settings, certs *fnos.Store, next http.Handler, logger *slog.Logger, onEvent func(level, message, detail string), listenIPv6 bool) (*http.Server, net.Listener, error) {
 	port := settings.ProxyPort
 	if port == 0 {
 		port = defaultProxyPort
@@ -155,11 +155,20 @@ func newBuiltinProxy(settings store.Settings, certs *fnos.Store, next http.Handl
 		return nil, nil, fmt.Errorf("加载飞牛证书失败：%w", err)
 	}
 
+	// Follow the same IPv6 policy as the S3 listener. Binding with tcp on a
+	// wildcard address opens both IPv4 and IPv6, so IPv4-only must explicitly
+	// use tcp4 and the IPv4 wildcard.
 	addr := fmt.Sprintf(":%d", port)
-	ln, err := net.Listen("tcp", addr)
+	network := "tcp4"
+	if listenIPv6 {
+		network = "tcp"
+	} else {
+		addr = fmt.Sprintf("0.0.0.0:%d", port)
+	}
+	ln, err := net.Listen(network, addr)
 	if err != nil {
 		reloader.Close()
-		return nil, nil, fmt.Errorf("listen %s: %w", addr, err)
+		return nil, nil, fmt.Errorf("listen %s (%s): %w", addr, network, err)
 	}
 	tlsLn := tls.NewListener(ln, &tls.Config{
 		MinVersion:     tls.VersionTLS12,

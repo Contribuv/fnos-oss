@@ -961,6 +961,8 @@ TLS             局域网 http，公网请使用 https 反代`,
     state.overview = ov;
     const endpoint = settingsData.settings.publicEndpoint || ov.endpoint;
     const secureEndpoint = /^https:/i.test(endpoint);
+    const ipv6 = !!ov.listenIPv6;
+    const listenAddr = ipv6 ? `[::]:${ov.port}（IPv4 + IPv6）` : `0.0.0.0:${ov.port}（仅 IPv4）`;
     page(`
       <div class="page-head">
         <div><h1>网络安全</h1><p>先确认访问路径，再决定是否开放公网：S3 端口走数据，管理端只走飞牛网关。</p></div>
@@ -968,7 +970,10 @@ TLS             局域网 http，公网请使用 https 反代`,
       <div class="banner warn">
         <div class="b-icon">${icon("shield")}</div>
         <div class="b-body"><b>TCP ${esc(ov.port)} 端口只应暴露在可信网络</b>
-        <p>S3 使用 Access Key / Secret Key 签名，但端口本身不包含登录态。公网访问必须经过 HTTPS 反向代理，并建议叠加来源 IP 限制或额外的访问认证。飞牛应用中心不负责该 TCP 端口的公网防护。</p></div>
+        <p>S3 使用 Access Key / Secret Key 签名，但端口本身不包含登录态。公网访问必须经过 HTTPS 反向代理，并建议叠加来源 IP 限制或额外的访问认证。飞牛应用中心不负责该 TCP 端口的公网防护。</p>
+        <p>${ipv6
+          ? `当前已开启 IPv6 监听（[::]:${esc(ov.port)}）。若 NAS 拥有公网 IPv6 且光猫/路由器未拦截，互联网上任何人都可能直接访问该端口；请关闭 IPv6 监听，或在 IPv6 防火墙中限制来源。`
+          : `IPv6 监听默认关闭，当前仅监听 IPv4（0.0.0.0:${esc(ov.port)}），不会在公网 IPv6 上暴露该端口。`}</p></div>
       </div>
       <div class="stack" style="margin-top:16px">
         <div class="card">
@@ -1019,22 +1024,26 @@ TLS             局域网 http，公网请使用 https 反代`,
           </div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>端口修改</h2><span class="badge outline">应用中心</span></div>
+          <div class="card-head"><h2>端口与 IPv6 监听</h2><span class="badge outline">应用中心</span></div>
           <div class="card-body">
             <div class="grid2-even">
               <div>
                 <div class="kv">
                   <div class="row"><span class="k">${icon("server")}当前 S3 端口</span><span class="v"><b class="mono" style="font-size:15px">${esc(ov.port)}</b></span></div>
-                  <div class="row"><span class="k">${icon("network")}监听地址</span><span class="v mono">0.0.0.0:${esc(ov.port)}</span></div>
+                  <div class="row"><span class="k">${icon("network")}监听地址</span><span class="v mono">${esc(listenAddr)}</span></div>
+                  <div class="row"><span class="k">${icon("shield")}IPv6 监听</span><span class="v">${ipv6 ? `<span class="badge danger">已开启</span>` : `<span class="badge ok">已关闭（默认）</span>`}</span></div>
                   <div class="row"><span class="k">${icon("shield")}管理端端口</span><span class="v">不占用 TCP 端口（使用飞牛网关）</span></div>
                 </div>
               </div>
               <div>
                 <div class="callout">
-                  <b>安装时可自定义端口</b>：安装向导中填写 S3 TCP 端口。<br>
-                  <b>安装后修改</b>：飞牛应用中心 → 轻量对象存储 → 应用设置 → 修改端口 → 保存。应用会自动重启并监听新端口。
+                  <b>安装时可设置</b>：安装向导中填写 S3 TCP 端口，并选择是否开启「IPv6 监听」（默认关闭）。<br>
+                  <b>安装后修改</b>：飞牛应用中心 → 轻量对象存储 → 应用设置 → 修改端口或「IPv6 监听」→ 保存。应用会自动重启并应用新的监听设置。
                 </div>
-                <div class="tiny dim" style="margin-top:8px">修改端口后，请同步更新 S3 客户端、反向代理和防火墙规则。</div>
+                <div class="callout warn" style="margin-top:10px">
+                  <b>IPv6 风险提示</b>：开启后 S3 端口会在所有 IPv6 地址上监听，内置反向代理也会同步监听 IPv6。若 NAS 拥有公网 IPv6 且光猫/路由器未配置拦截，互联网上任何人都可直连该端口（S3 端口不校验飞牛登录态）。仅在确需 IPv6 访问时开启，并在防火墙中限制来源。
+                </div>
+                <div class="tiny dim" style="margin-top:8px">修改端口或 IPv6 开关后，请同步更新 S3 客户端、反向代理和防火墙规则。</div>
               </div>
             </div>
           </div>

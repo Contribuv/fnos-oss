@@ -47,6 +47,16 @@ case "${MODE}" in
         ;;
 esac
 
+IPV6="${wizard_ipv6:-false}"
+case "${IPV6}" in
+    true|false) ;;
+    *)
+        echo "IPv6 监听选项无效：${IPV6}。请重新安装并选择是否开启 IPv6 监听。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+        log "invalid wizard_ipv6=${IPV6}"
+        exit 1
+        ;;
+esac
+
 if [ -f "${DATA}/meta.db" ]; then
     if [ "${MODE}" = "fresh" ]; then
         # Keep the old volume intact instead of deleting it, so choosing the
@@ -73,6 +83,7 @@ chmod +x "${TRIM_APPDEST}/fnososs" 2>/dev/null || true
 cat > "${TRIM_PKGETC}/oss.json.tmp" <<EOF
 {
   "listen_host": "0.0.0.0",
+  "listen_ipv6": ${IPV6},
   "port": ${PORT},
   "socket_path": "${TRIM_APPDEST}/app.sock",
   "gateway_prefix": "/app/fnos-oss",
@@ -87,5 +98,5 @@ if [ -n "${TRIM_USERNAME:-}" ] && [ -n "${TRIM_GROUPNAME:-}" ]; then
     chown -R "${TRIM_USERNAME}:${TRIM_GROUPNAME}" "${TRIM_PKGETC}" "${TRIM_PKGVAR}" 2>/dev/null || true
 fi
 
-log "installed with S3 port ${PORT}"
+log "installed with S3 port ${PORT}, IPv6 ${IPV6}"
 exit 0

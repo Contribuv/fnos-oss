@@ -1,6 +1,15 @@
 #!/bin/bash
-# Validate the port before the config change is applied.
+# Validate the port and IPv6 option before the config change is applied.
 set -u
+
+IPV6="${wizard_ipv6:-}"
+case "${IPV6}" in
+    ''|keep|true|false) ;;
+    *)
+        echo "IPv6 监听选项无效：${IPV6}。请选择保持当前设置、关闭或开启。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+        exit 1
+        ;;
+esac
 
 PORT="${wizard_port:-}"
 if [ -z "${PORT}" ]; then

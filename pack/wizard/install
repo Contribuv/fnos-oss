@@ -25,6 +25,17 @@
       },
       {
         "type": "radio",
+        "field": "wizard_ipv6",
+        "label": "IPv6 监听",
+        "initValue": "false",
+        "options": [
+          { "label": "关闭（默认，仅 IPv4）", "value": "false" },
+          { "label": "开启（监听 IPv6）", "value": "true" }
+        ],
+        "helpText": "默认关闭：S3 端口仅监听 IPv4（0.0.0.0），不会在 IPv6 地址上暴露，也不影响 IPv4 局域网或反向代理访问。开启后 S3 端口会同时在所有 IPv6 地址上监听；如果 NAS 拥有公网 IPv6 且光猫、路由器未配置拦截，互联网上任何人都能直接访问该端口（S3 端口不校验飞牛登录态），存在被扫描和滥用风险。仅在确需 IPv6 直连时开启，并配置 IPv6 防火墙限制来源或使用 HTTPS 反向代理。安装后可在“应用中心 → 应用设置”中切换。"
+      },
+      {
+        "type": "radio",
         "field": "wizard_data_mode",
         "label": "应用数据",
         "initValue": "keep",
